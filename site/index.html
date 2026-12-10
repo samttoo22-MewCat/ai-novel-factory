@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="從市場選題到逐章製作：一份看得懂的小說製作流程。">
+  <title>AI Novel Factory｜小說製作指南</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要內容</a>
+  <header class="site-header">
+    <div class="wrap topbar">
+      <a class="brand" href="#main"><span class="mark" aria-hidden="true">N</span> AI Novel Factory</a>
+      <nav aria-label="網站導覽"><a href="#workflow">製作流程</a><a href="#review">續寫決策</a></nav>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow">創作工作台 · 流程指南</p>
+      <h1 id="title">把一本小說，<br>拆成四個清楚的步驟。</h1>
+      <p class="lead">從讀者想看什麼，到每章寫完怎麼驗收。照順序走，每一步都知道要準備什麼、交付什麼。</p>
+      <a class="button" href="#selection">從市場選題開始 <span aria-hidden="true">↘</span></a>
+    </section>
+
+    <section id="workflow" class="workflow" aria-labelledby="workflow-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">WORKFLOW / 01—04</p><h2 id="workflow-title">製作流程</h2></div>
+        <div id="progress-panel" class="progress" hidden>
+          <p id="progress-label" aria-live="polite"></p>
+          <progress id="progress-bar" value="0" max="4" aria-label="手動勾選的製作步驟"></progress>
+        </div>
+      </div>
+      <p class="muted">按流程卡查看做法。勾選只記在你的瀏覽器，不代表已生成或已發布。</p>
+      <ol class="steps">
+        <li id="selection">
+          <article>
+            <span class="step-number" aria-hidden="true">01</span>
+            <h3>市場選題</h3>
+            <p class="question">這一類讀者想看什麼？</p>
+            <dl><dt>準備</dt><dd>目標平台、分類與同期間榜單。</dd><dt>交付</dt><dd>附來源、反例與未知的選題卡。</dd></dl>
+            <details><summary>怎麼做</summary><p>把人氣、付費訊號和新書表現分開比較。單次榜位不是收入；資料不足就列候選，不硬選冠軍。已有互相矛盾的訊號時，保留差異，留待試讀驗證。</p></details>
+            <label class="check" hidden><input type="checkbox" data-step="selection"> 已完成選題</label>
+          </article>
+        </li>
+        <li id="quota">
+          <article>
+            <span class="step-number" aria-hidden="true">02</span>
+            <h3>題材配額</h3>
+            <p class="question">這個題材有哪些可參考的寫法？</p>
+            <dl><dt>準備</dt><dd>選定標籤、可比較的題材樣本。</dd><dt>交付</dt><dd>題材參考範圍與資料限制。</dd></dl>
+            <details><summary>怎麼做</summary><p>先找標籤重疊的樣本。若沒有交集而改採任一標籤命中，記下原因。篇幅、節奏和場景分布是參考，不是要求每章達到固定數字。</p></details>
+            <label class="check" hidden><input type="checkbox" data-step="quota"> 已整理題材參考</label>
+          </article>
+        </li>
+        <li id="outline">
+          <article>
+            <span class="step-number" aria-hidden="true">03</span>
+            <h3>故事規劃</h3>
+            <p class="question">第一篇要給讀者什麼回報？</p>
+            <dl><dt>準備</dt><dd>選題卡、參考範圍和可用素材。</dd><dt>交付</dt><dd>故事總綱：人物、衝突、分章計畫。</dd></dl>
+            <details><summary>怎麼做</summary><p>先寫清楚核心衝突、對讀者的承諾和第一篇如何收束。對照題材依據與前作，避免把舊角色或舊故事直接換名重用。第一輪可用十五章上限規劃，不必湊滿。</p></details>
+            <label class="check" hidden><input type="checkbox" data-step="outline"> 已完成故事總綱</label>
+          </article>
+        </li>
+        <li id="production">
+          <article>
+            <span class="step-number" aria-hidden="true">04</span>
+            <h3>逐章製作</h3>
+            <p class="question">寫完這章，能不能安全接到下一章？</p>
+            <dl><dt>準備</dt><dd>本章計畫、已驗收正文與記憶。</dd><dt>交付</dt><dd>驗收後的正文與可回查的故事記憶。</dd></dl>
+            <details><summary>怎麼做</summary><p>生成候選、審讀正文、核對記憶，再提交。把計畫和實際發生的事分開，沒驗收就不寫下一章。可在第 3、6、15 章觀察開局、首次回報和首篇收束，不必等到寫完才看反應。</p></details>
+            <label class="check" hidden><input type="checkbox" data-step="production"> 已完成首輪章節驗收</label>
+          </article>
+        </li>
+      </ol>
+    </section>
+
+    <section id="review" class="review" aria-labelledby="review-title">
+      <div>
+        <p class="eyebrow">AFTER THE PILOT</p>
+        <h2 id="review-title">試讀後，決定下一步</h2>
+        <p>先看問題出在哪，不用一個分數決定整本書的去留。</p>
+      </div>
+      <div class="review-detail">
+        <dl>
+          <dt>曝光少</dt><dd>先查分發，不能直接判定選題失敗。</dd>
+          <dt>有點閱、卻很快離開</dt><dd>對照封面、簡介承諾與開局是否接得上。</dd>
+          <dt>免費續讀好、付費差</dt><dd>檢查付費位置、承接內容和價值。</dd>
+        </dl>
+        <p>最後選一項：續寫、修正後觀察、停止或換題、繼續收集證據。</p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>AI Novel Factory</span><a href="#main">回到頁首 ↑</a></footer>
+</body>
+</html>

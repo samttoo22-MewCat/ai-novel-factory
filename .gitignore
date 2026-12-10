@@ -1,0 +1,18 @@
+# Deny by default: add only explicitly reviewed files.
+/*
+!/.gitignore
+!/README.md
+!/package.json
+!/server.mjs
+!/site/
+/site/*
+!/site/index.html
+!/site/styles.css
+!/site/app.js
+!/tools/
+/tools/*
+!/tools/selection_analysis.py
+!/tools/quota_analysis.py
+!/tests/
+/tests/*
+!/tests/site.test.mjs
