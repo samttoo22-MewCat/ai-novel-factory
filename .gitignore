@@ -4,11 +4,19 @@
 !/README.md
 !/package.json
 !/server.mjs
+!/creative.mjs
 !/site/
 /site/*
 !/site/index.html
 !/site/styles.css
 !/site/app.js
+!/site/workflow-v1.html
+!/site/library.mjs
+!/site/upload.mjs
+!/site/studio.mjs
+!/docs/
+/docs/*
+!/docs/original-design.md
 !/tools/
 /tools/*
 !/tools/selection_analysis.py
@@ -16,3 +24,4 @@
 !/tests/
 /tests/*
 !/tests/site.test.mjs
+!/tests/studio.test.mjs

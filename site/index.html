@@ -3,94 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="從市場選題到逐章製作：一份看得懂的小說製作流程。">
-  <title>AI Novel Factory｜小說製作指南</title>
+  <meta name="description" content="每個資料夾一部參考作品，最多匯入 30 部，在瀏覽器內整理與預覽。">
+  <title>AI Novel Factory｜參考分析與小說創作</title>
   <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
+  <script type="module" src="./upload.mjs"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到主要內容</a>
   <header class="site-header">
     <div class="wrap topbar">
-      <a class="brand" href="#main"><span class="mark" aria-hidden="true">N</span> AI Novel Factory</a>
-      <nav aria-label="網站導覽"><a href="#workflow">製作流程</a><a href="#review">續寫決策</a></nav>
+      <a class="brand" href="./"><span class="mark" aria-hidden="true">N</span> AI Novel Factory</a>
+      <nav aria-label="網站導覽"><a href="#library">作品清單</a><a href="./workflow-v1.html">舊版流程指南</a></nav>
     </div>
   </header>
   <main id="main" class="wrap" tabindex="-1">
-    <section class="intro" aria-labelledby="title">
-      <p class="eyebrow">創作工作台 · 流程指南</p>
-      <h1 id="title">把一本小說，<br>拆成四個清楚的步驟。</h1>
-      <p class="lead">從讀者想看什麼，到每章寫完怎麼驗收。照順序走，每一步都知道要準備什麼、交付什麼。</p>
-      <a class="button" href="#selection">從市場選題開始 <span aria-hidden="true">↘</span></a>
+    <section class="reference-hero" aria-labelledby="title">
+      <p class="eyebrow">REFERENCE LIBRARY / 01</p>
+      <h1 id="title">從參考作品，寫出新小說</h1>
+      <p class="lead">一個資料夾就是一部作品，最多 30 部。加入作品後自動分析寫法，再依分析建立總綱、逐章創作。</p>
+      <p class="privacy-note">本機先讀取全文。若已設定模型，匯入後會自動將每部最多三個樣段送到設定的端點分析；生成時傳送分析、總綱與新稿。分頁不會自動存檔。</p>
     </section>
 
-    <section id="workflow" class="workflow" aria-labelledby="workflow-title">
+    <section class="reference-section" aria-labelledby="add-title">
+      <h2 id="add-title">1. 選擇資料夾</h2>
+      <div class="import-options">
+        <article class="import-card">
+          <h3>一次加入多部</h3>
+          <p>選一個母資料夾。它下面的每個第一層子資料夾算一部，裡面的卷、章節資料夾仍屬於同一部。</p>
+          <button class="button" id="pick-collection" type="button" disabled>選母資料夾</button>
+        </article>
+        <article class="import-card">
+          <h3>逐部加入</h3>
+          <p>直接選一部作品的資料夾。可以重複加入，不需要先把不同作品移到同一個位置。</p>
+          <button class="button secondary" id="pick-work" type="button" disabled>選單部作品資料夾</button>
+        </article>
+      </div>
+      <input id="folder-picker" type="file" webkitdirectory multiple hidden aria-label="選擇參考作品資料夾">
+      <p class="muted">支援 UTF-8 的 <code>.txt</code> 和 <code>.md</code>。隱藏檔與其他格式不會匯入。</p>
+      <p id="import-status" class="import-status" role="status" aria-live="polite"></p>
+      <noscript><p>匯入需要 JavaScript。你仍可閱讀<a href="./workflow-v1.html">舊版流程指南</a>。</p></noscript>
+    </section>
+
+    <section id="library" class="reference-section" aria-labelledby="library-title">
       <div class="section-heading">
-        <div><p class="eyebrow">WORKFLOW / 01—04</p><h2 id="workflow-title">製作流程</h2></div>
-        <div id="progress-panel" class="progress" hidden>
-          <p id="progress-label" aria-live="polite"></p>
-          <progress id="progress-bar" value="0" max="4" aria-label="手動勾選的製作步驟"></progress>
-        </div>
+        <div><h2 id="library-title" tabindex="-1">2. 確認作品清單</h2><p id="work-count" class="muted">0 / 30 部</p></div>
+        <button class="button" id="export-library" type="button" disabled>下載參考集（JSON）</button>
       </div>
-      <p class="muted">按流程卡查看做法。勾選只記在你的瀏覽器，不代表已生成或已發布。</p>
-      <ol class="steps">
-        <li id="selection">
-          <article>
-            <span class="step-number" aria-hidden="true">01</span>
-            <h3>市場選題</h3>
-            <p class="question">這一類讀者想看什麼？</p>
-            <dl><dt>準備</dt><dd>目標平台、分類與同期間榜單。</dd><dt>交付</dt><dd>附來源、反例與未知的選題卡。</dd></dl>
-            <details><summary>怎麼做</summary><p>把人氣、付費訊號和新書表現分開比較。單次榜位不是收入；資料不足就列候選，不硬選冠軍。已有互相矛盾的訊號時，保留差異，留待試讀驗證。</p></details>
-            <label class="check" hidden><input type="checkbox" data-step="selection"> 已完成選題</label>
-          </article>
-        </li>
-        <li id="quota">
-          <article>
-            <span class="step-number" aria-hidden="true">02</span>
-            <h3>題材配額</h3>
-            <p class="question">這個題材有哪些可參考的寫法？</p>
-            <dl><dt>準備</dt><dd>選定標籤、可比較的題材樣本。</dd><dt>交付</dt><dd>題材參考範圍與資料限制。</dd></dl>
-            <details><summary>怎麼做</summary><p>先找標籤重疊的樣本。若沒有交集而改採任一標籤命中，記下原因。篇幅、節奏和場景分布是參考，不是要求每章達到固定數字。</p></details>
-            <label class="check" hidden><input type="checkbox" data-step="quota"> 已整理題材參考</label>
-          </article>
-        </li>
-        <li id="outline">
-          <article>
-            <span class="step-number" aria-hidden="true">03</span>
-            <h3>故事規劃</h3>
-            <p class="question">第一篇要給讀者什麼回報？</p>
-            <dl><dt>準備</dt><dd>選題卡、參考範圍和可用素材。</dd><dt>交付</dt><dd>故事總綱：人物、衝突、分章計畫。</dd></dl>
-            <details><summary>怎麼做</summary><p>先寫清楚核心衝突、對讀者的承諾和第一篇如何收束。對照題材依據與前作，避免把舊角色或舊故事直接換名重用。第一輪可用十五章上限規劃，不必湊滿。</p></details>
-            <label class="check" hidden><input type="checkbox" data-step="outline"> 已完成故事總綱</label>
-          </article>
-        </li>
-        <li id="production">
-          <article>
-            <span class="step-number" aria-hidden="true">04</span>
-            <h3>逐章製作</h3>
-            <p class="question">寫完這章，能不能安全接到下一章？</p>
-            <dl><dt>準備</dt><dd>本章計畫、已驗收正文與記憶。</dd><dt>交付</dt><dd>驗收後的正文與可回查的故事記憶。</dd></dl>
-            <details><summary>怎麼做</summary><p>生成候選、審讀正文、核對記憶，再提交。把計畫和實際發生的事分開，沒驗收就不寫下一章。可在第 3、6、15 章觀察開局、首次回報和首篇收束，不必等到寫完才看反應。</p></details>
-            <label class="check" hidden><input type="checkbox" data-step="production"> 已完成首輪章節驗收</label>
-          </article>
-        </li>
-      </ol>
+      <p id="empty-library" class="empty-library">還沒有參考作品。從上方選擇資料夾開始。</p>
+      <div id="work-list"></div>
+      <section id="preview" class="preview" aria-labelledby="preview-title" hidden>
+        <h3 id="preview-title" tabindex="-1">檔案預覽</h3>
+        <p id="preview-note" class="muted"></p>
+        <pre id="preview-body"></pre>
+      </section>
     </section>
-
-    <section id="review" class="review" aria-labelledby="review-title">
-      <div>
-        <p class="eyebrow">AFTER THE PILOT</p>
-        <h2 id="review-title">試讀後，決定下一步</h2>
-        <p>先看問題出在哪，不用一個分數決定整本書的去留。</p>
-      </div>
-      <div class="review-detail">
-        <dl>
-          <dt>曝光少</dt><dd>先查分發，不能直接判定選題失敗。</dd>
-          <dt>有點閱、卻很快離開</dt><dd>對照封面、簡介承諾與開局是否接得上。</dd>
-          <dt>免費續讀好、付費差</dt><dd>檢查付費位置、承接內容和價值。</dd>
-        </dl>
-        <p>最後選一項：續寫、修正後觀察、停止或換題、繼續收集證據。</p>
-      </div>
+    <section class="reference-section" aria-labelledby="analysis-title">
+      <h2 id="analysis-title">3. 查看參考作品分析</h2>
+      <p>不查榜單、不估銷量。每部先統計全文，再從開頭、中段、結尾取樣，分析視角、節奏、景物、感情與親密場景，最後比較作品之間的寫法。</p>
+      <p id="model-note" class="muted" role="status"></p>
+      <p id="studio-status" role="status" aria-live="polite"></p>
+      <div id="source-analysis"></div>
+      <p id="shared-guidance" class="preview" hidden></p>
+      <button id="retry-analysis" type="button" class="button secondary" disabled>繼續分析</button>
+    </section>
+    <section class="reference-section" aria-labelledby="novel-title">
+      <h2 id="novel-title">4. 依參考分析創作新小說</h2>
+      <p>先產生新角色、世界與分章總綱，再逐章寫作。每章都會根據正文更新記憶，供下一章使用。</p>
+      <label>本篇章數 <input id="chapter-count" type="number" min="1" max="30" step="1" value="3"></label>
+      <button type="button" id="make-plan" class="button" disabled>產生原創總綱</button>
+      <div id="novel-plan"></div>
+      <button type="button" id="next-chapter" class="button" disabled>寫下一章</button>
+      <button type="button" id="save-novel" class="button secondary" disabled>下載新小說（TXT）</button>
+      <div id="new-chapters"></div>
+      <p class="muted">增加或移除參考作品會重設總綱與新稿；需要保留時，請先下載。</p>
     </section>
   </main>
   <footer class="wrap footer"><span>AI Novel Factory</span><a href="#main">回到頁首 ↑</a></footer>
