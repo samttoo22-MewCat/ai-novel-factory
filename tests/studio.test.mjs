@@ -3,27 +3,64 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createSiteServer } from '../server.mjs';
 import { Studio, profile } from '../site/studio.mjs';
+import {generate} from '../creative.mjs';
 
-test('samples span files without treating every file as a separate work', () => {
-  const p = profile({files:['頭','中','尾'].map(t => ({text:t.repeat(2000)}))});
-  assert.deepEqual(p.samples.map(s => s.file), [1,2,3]);
-  assert.equal(p.metrics.textUnits,6000);
-  assert.ok(p.samples.every(s => s.text.length === 1200));
+test('outline requires complete quotas and relationship axes for every chapter',async()=>{
+  const model={title:'書',bible:'綱',characters:['人'],chapters:['第一章'],quotas:[],relations:[['漲','跌','持平']]};
+  const run=()=>generate('outline',{count:1},{NOVEL_API_BASE:'http://example.invalid',NOVEL_MODEL:'mock'},
+    async()=>Response.json({choices:[{message:{content:JSON.stringify(model)}}]}));
+  await assert.rejects(run(),/必要欄位/);
+  model.quotas=['日常']; model.relations=[['漲','不明','持平']];
+  await assert.rejects(run(),/必要欄位/);
+});
+
+test('persistent direction conflict stops after three rewrites; a short draft never enters memory', async()=>{
+  let writes=0,reads=0;
+  const studio=new Studio(async stage=>{
+    if(stage==='chapter') { writes++;return {body:'字'.repeat(writes===1?499:500)}; }
+    assert.equal(stage,'memory');reads++;return {memory:'已抽取',directions:['跌','跌','跌']};
+  });
+  studio.setWorks([{files:[{text:'參考書'}]}]);
+  studio.guide={guidance:'規律'};studio.plan={chapters:['第一章'],relations:[['漲','持平','持平']]};
+  await assert.rejects(studio.next(),/不足/);assert.equal(reads,0);
+  await assert.rejects(studio.next(),/仍與總綱衝突/);
+  assert.equal(reads,4);assert.equal(studio.chapters.length,0);
+});
+
+test('full input reaches extraction in order, including interior chapters and the last character; retry resumes', async () => {
+  const texts=['前'.repeat(7999)+'🌲中段記號'+ '末'.repeat(9400), '# 一\n段一\n# 二\n段二\n'];
+  const work={files:texts.map(text=>({text}))};
+  const p=profile(work);
+  assert.equal(p.sections.length,3);
+  const seen=[];let fail=true;
+  const studio=new Studio(async(stage,input)=>{
+    if(stage==='synthesize')return {guidance:'跨書',parts:'索引',limits:'單部'};
+    if(seen.length===1&&fail){fail=false;throw Error('暫停');}
+    seen.push(input.batch);
+    assert.equal(input.previous?.techniques??0,seen.length-1);
+    return {techniques:seen.length,limits:'測試'};
+  });
+  studio.setWorks([work]); await assert.rejects(studio.analyze(),/暫停/);
+  assert.equal(studio.guide,null);
+  await studio.analyze();
+  texts.forEach((text,i)=>assert.equal(seen.filter(b=>b.file===i+1).map(b=>b.text).join(''),text));
+  assert.ok(seen.every(b=>b.text.isWellFormed()));
 });
 
 test('reference → extraction → synthesis → original outline → chapter → memory; retry keeps draft', async t => {
-  const calls = []; let memoryFails = true;
+  const calls = []; let memoryFails = true, reviewFails=true, wrongDirection=true;
   const mock = async (_, req) => {
     const [{content:system},{content:raw}] = JSON.parse(req.body).messages;
     const input = JSON.parse(raw);
     calls.push(input);
     let out;
-    if (input.samples) out = {techniques:`觀察：${input.samples[0].text}`,limits:'單段'};
-    else if (input.analyses) out = {guidance:input.analyses.map(a=>a.techniques).join('、'), limits:'合成測試'};
-    else if (input.count) out = {title:'新故事',bible:'原創人物',chapters:['初遇','回答']};
-    else if (input.number) out = {body:`第 ${input.number} 章正文`};
+    if (input.batch) out = {techniques:`觀察：${input.batch.text}`,limits:'單段'};
+    else if (input.analyses) out = {guidance:input.analyses.map(a=>a.techniques).join('、'),parts:'REL-01',limits:'合成測試'};
+    else if (input.count) out = {title:'新故事',characters:['新角色'],bible:'原創人物',chapters:['初遇','回答'],quotas:['日常','交心'],relations:[['漲','漲','持平'],['持平','持平','持平']]};
+    else if (input.prior) {out={pass:!reviewFails,reason:'核對骨架'};reviewFails=false;}
+    else if (input.number) out = {body:`第 ${input.number} 章正文`+'字'.repeat(500)};
     else if (memoryFails) { memoryFails=false; return new Response('{}',{status:503}); }
-    else out={memory:`已核對 ${input.body}`};
+    else {out={memory:`已核對 ${input.body}`,directions:[wrongDirection?'跌':'漲','漲','持平']};wrongDirection=false;}
     assert.ok(system.includes('JSON'));
     return Response.json({choices:[{message:{content:JSON.stringify(out)}}]});
   };
@@ -36,17 +73,22 @@ test('reference → extraction → synthesis → original outline → chapter �
   });
   const works=['霧','燈'].map(text=>({files:[{path:'1.txt',text}]}));
   studio.setWorks(works);
-  await studio.analyze(); await studio.outline(2);
+  await studio.analyze(); await assert.rejects(studio.outline(2),/核對未通過/);
+  assert.equal(studio.plan,null); await studio.outline(2);
   assert.match(calls.find(c=>c.count).guidance,/霧.*燈/);
+  assert.equal(calls.find(c=>c.count).anchors.chars.median,1);
+  assert.equal(calls.find(c=>c.count).parts,'REL-01');
   await assert.rejects(studio.next(),/503/);
   assert.equal(studio.chapters.length,0);
-  await studio.next(); await studio.next();
   assert.equal(calls.filter(c=>c.number===1).length,1);
+  await studio.next(); await studio.next();
+  assert.equal(calls.filter(c=>c.number===1).length,2);
+  assert.match(calls.filter(c=>c.number===1)[1].correction,/衝突/);
   const second=calls.find(c=>c.number===2);
-  assert.equal(second.memory,'已核對 第 1 章正文'); assert.deepEqual(second.recent,['第 1 章正文']);
+  assert.equal(second.memory,'已核對 '+studio.chapters[0].body); assert.deepEqual(second.recent,[studio.chapters[0].body]);
   await assert.rejects(studio.next(),/沒有待寫/);
   studio.setWorks(works.slice(0,1)); await studio.analyze();
   assert.equal(studio.plan,null); assert.equal(studio.chapters.length,0);
-  assert.equal(calls.filter(c=>c.samples).length,2);
+  assert.equal(calls.filter(c=>c.batch).length,2);
   assert.doesNotMatch(studio.guide.guidance,/燈/);
 });

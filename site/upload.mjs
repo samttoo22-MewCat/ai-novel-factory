@@ -38,17 +38,18 @@ function renderStudio() {
   get('source-analysis').replaceChildren(...rows);
   const guide = get('shared-guidance');
   guide.hidden = !studio.guide;
-  guide.textContent = studio.guide ? `${studio.guide.guidance}\n限制：${studio.guide.limits}` : '';
+  guide.textContent = studio.guide ? `${studio.guide.guidance}\n零件索引：${studio.guide.parts}\n限制：${studio.guide.limits}\n配額依據：${studio.reference.works} 部、${studio.reference.sections} 個章節單位；章長中位 ${studio.reference.chars.median} 字，對話佔比中位 ${(100*studio.reference.dialogueRatio.median).toFixed(1)}%。` : '';
   const plan = studio.plan;
   get('novel-plan').replaceChildren();
   if (plan) {
     const ol = node('ol');
-    for (const beat of plan.chapters) ol.append(node('li',beat));
+    for (const [i,beat] of plan.chapters.entries()) ol.append(node('li',`${beat}｜配額：${plan.quotas[i]}｜親密／信任／權力：${plan.relations[i].join('／')}`));
     get('novel-plan').append(node('h3',plan.title),node('p',plan.bible),ol);
   }
   get('new-chapters').replaceChildren(...studio.chapters.map(c => {
     const d = node('details','', 'preview');
     d.append(node('summary',`第 ${c.number} 章`),node('pre',c.body));
+    if(c.deviations.length)d.append(node('p',`超出參考作品範圍（供審讀）：${c.deviations.join('、')}`));
     return d;
   }));
   get('retry-analysis').disabled = busy || !works.length || Boolean(studio.guide);
