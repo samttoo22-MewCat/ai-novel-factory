@@ -50,6 +50,7 @@ test('full input reaches extraction in order, including interior chapters and th
 test('reference → extraction → synthesis → original outline → chapter → memory; retry keeps draft', async t => {
   const calls = []; let memoryFails = true, reviewFails=true, wrongDirection=true;
   const mock = async (_, req) => {
+    assert.deepEqual(JSON.parse(req.body).response_format,{type:'json_object'});
     const [{content:system},{content:raw}] = JSON.parse(req.body).messages;
     const input = JSON.parse(raw);
     calls.push(input);
