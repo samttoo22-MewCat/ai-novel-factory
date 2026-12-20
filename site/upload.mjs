@@ -52,7 +52,8 @@ function renderStudio() {
     if(c.deviations.length)d.append(node('p',`超出參考作品範圍（供審讀）：${c.deviations.join('、')}`));
     return d;
   }));
-  get('retry-analysis').disabled = busy || !works.length || Boolean(studio.guide);
+  get('retry-analysis').disabled = busy || !works.length || studio.analyzed;
+  get('save-analysis').disabled = busy || !studio.sources.some(s=>s.cuts.length);
   get('make-plan').disabled = busy || !ready || !studio.guide || Boolean(plan);
   get('chapter-count').disabled = busy || Boolean(plan);
   get('next-chapter').disabled = busy || !plan || studio.chapters.length >= plan.chapters.length;
@@ -72,7 +73,7 @@ async function analyze() {
   await modelStatus();
   if (!ready) { get('studio-status').textContent = '已完成逐部文字統計。設定模型後按「繼續分析」。'; return; }
   await studio.analyze(message => {get('studio-status').textContent = message; renderStudio();});
-  get('studio-status').textContent = '逐部分析與跨書對照已完成，可以產生總綱。';
+  get('studio-status').textContent = studio.guide ? '五層分析完成。可下載研究紀錄。' : '已完成核對，尚無適合交付的規則。可下載研究紀錄。';
 }
 
 function changeSources() {
@@ -81,6 +82,12 @@ function changeSources() {
   renderStudio();
 }
 get('retry-analysis').onclick = () => runStudio(analyze);
+get('save-analysis').onclick = () => {
+  const href=URL.createObjectURL(new Blob([JSON.stringify(studio.research(),null,2)],{type:'application/json'}));
+  const a=node('a');
+  a.href=href; a.download='novel-extraction.json'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(href),1000);
+};
 get('make-plan').onclick = () => runStudio(async () => {
   get('studio-status').textContent = '正在根據分析建立總綱…';
   await studio.outline(get('chapter-count').valueAsNumber);
@@ -110,6 +117,7 @@ function node(tag, text, className) {
 }
 
 function controls() {
+  for (const field of list.querySelectorAll('input')) field.disabled=busy || Boolean(studio.plan);
   for (const button of pickButtons) button.disabled = !supported || busy || works.length >= LIMITS.works;
   exportButton.disabled = busy || !works.length;
   list.setAttribute('aria-busy', String(busy));
@@ -135,6 +143,17 @@ function render() {
     const title = node('h3', work.name);
     const details = node('details');
     details.append(node('summary', `查看 ${work.files.length} 個檔案`));
+    const label = node('label','作者代號（選填，同作者用相同代號）');
+    const author = node('input');
+    author.value=work.author || '';
+    author.disabled=busy || Boolean(studio.plan);
+    author.onchange=()=>{
+      work.author=author.value.trim();
+      changeSources();
+      get('studio-status').textContent='作者分組已更新。按「繼續分析」重新跨書核對。';
+    };
+    label.append(author);
+    details.append(label);
     const files = node('ul', '', 'chapter-list');
     for (const file of work.files) {
       const li = node('li');

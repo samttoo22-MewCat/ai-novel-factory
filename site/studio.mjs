@@ -1,3 +1,5 @@
+import { analyzeWork, comparisons, summarize } from './extraction.mjs';
+
 // A transport batch limit, never a limit on how much source text is read.
 const BATCH = 8000;
 // Unambiguous one-character conversions from the original zh-Hant SAFE_MAP.
@@ -58,27 +60,28 @@ export function anchors(sources) {
 }
 export class Studio {
   constructor(call) { this.call = call; this.priorNames=new Set(); this.priorPlans=[]; this.reset(); }
-  reset() { this.sources = []; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
+  reset() { this.sources = []; this.groups=null; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
   setWorks(works) {
     const cache = new Map(this.sources.map(s => [s.work, s]));
     this.reset();
-    this.sources = works.map(work => cache.get(work) || {work, ...profile(work), cursor:0, report:null, analysis:null});
+    this.sources = works.map(work => cache.get(work) || {work, ...profile(work), cuts:[], analysis:null});
+  }
+  get analyzed() { return this.groups!==null && this.groups.every(g=>g.done); }
+  research() {
+    return {schema:'novel-extraction@1', complete:this.analyzed,
+      books:this.sources.map(s=>({name:s.work.name,files:s.work.files.map(f=>f.path),
+        cuts:s.cuts,windows:s.windows?.map(({scene,batch,boundary,reason,units,style,description})=>({
+          scene,batch,boundary,reason,style,description,units:units.map(({id,file,section,start,end})=>({id,file,section,start,end}))
+        }))})),groups:this.groups};
   }
   async analyze(progress = () => {}) {
     if (!this.sources.length) throw Error('請先加入作品。');
-    for (const [i, s] of this.sources.entries()) {
-      if (s.analysis) continue;
-      while(s.cursor<s.batches.length) {
-        const batch=s.batches[s.cursor];
-        progress(`第 ${i+1}/${this.sources.length} 部「${s.work.name}」：第 ${s.cursor+1}/${s.batches.length} 批`);
-        s.report=await this.call('extract',{batch,metrics:s.sections[batch.section-1],previous:s.report});
-        s.cursor++;
-      }
-      s.analysis=s.report;
+    for (const [i,s] of this.sources.entries()) {
+      if (!s.analysis) await analyzeWork(s,this.call,msg=>progress('第 '+(i+1)+'/'+this.sources.length+' 部 · '+msg));
     }
-    progress('正在對照各部作品的共通與差異…');
     this.reference ??= anchors(this.sources);
-    this.guide ??= await this.call('synthesize', { analyses:this.sources.map(s => s.analysis), anchors:this.reference });
+    this.groups ??= comparisons(this.sources);
+    this.guide ??= await summarize(this.groups,this.call,progress);
   }
   async outline(count) {
     if (!this.guide || this.plan || !Number.isInteger(count) || count < 1 || count > 30) throw Error('請先完成參考分析，並選擇 1–30 章。');
@@ -88,7 +91,8 @@ export class Studio {
        [plan.title,...plan.characters].some(n=>excluded.includes(n) || this.sources.some(s=>s.work.files.some(f=>f.text.includes(n))))) {
       throw Error('書名或角色名與參考作品／本輪前作重複；請重新產生總綱。');
     }
-    const review=await this.call('review',{plan,sources:this.sources.map(s=>s.analysis),parts:this.guide.parts,prior:this.priorPlans});
+    const sources=this.sources.map(s=>({...s.analysis,events:s.windows.map(w=>w.reason)}));
+    const review=await this.call('review',{plan,sources,parts:this.guide.parts,prior:this.priorPlans});
     if(!review.pass)throw Error(`總綱核對未通過：${review.reason}`);
     this.plan=plan;
     this.priorPlans.push({title:plan.title,bible:plan.bible});

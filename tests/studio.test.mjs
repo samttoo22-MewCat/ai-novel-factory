@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createSiteServer } from '../server.mjs';
 import { Studio, profile } from '../site/studio.mjs';
 import {generate} from '../creative.mjs';
+import {fixture} from './fixtures.mjs';
 
 test('outline requires complete quotas and relationship axes for every chapter',async()=>{
   const model={title:'書',bible:'綱',characters:['人'],chapters:['第一章'],quotas:[],relations:[['漲','跌','持平']]};
@@ -34,11 +35,11 @@ test('full input reaches extraction in order, including interior chapters and th
   assert.equal(p.sections.length,3);
   const seen=[];let fail=true;
   const studio=new Studio(async(stage,input)=>{
-    if(stage==='synthesize')return {guidance:'跨書',parts:'索引',limits:'單部'};
-    if(seen.length===1&&fail){fail=false;throw Error('暫停');}
-    seen.push(input.batch);
-    assert.equal(input.previous?.techniques??0,seen.length-1);
-    return {techniques:seen.length,limits:'測試'};
+    if (stage==='segment') {
+      if(seen.length===1&&fail){fail=false;throw Error('暫停');}
+      seen.push(...input.units);
+    }
+    return fixture(stage,input);
   });
   studio.setWorks([work]); await assert.rejects(studio.analyze(),/暫停/);
   assert.equal(studio.guide,null);
@@ -55,8 +56,10 @@ test('reference → extraction → synthesis → original outline → chapter �
     const input = JSON.parse(raw);
     calls.push(input);
     let out;
-    if (input.batch) out = {techniques:`觀察：${input.batch.text}`,limits:'單段'};
-    else if (input.analyses) out = {guidance:input.analyses.map(a=>a.techniques).join('、'),parts:'REL-01',limits:'合成測試'};
+    if ('first' in input) out=fixture('segment',input);
+    else if (input.units) out=fixture(input.style?'describe':'style',input);
+    else if (input.records) out=fixture('compare',input);
+    else if (input.candidates) out=fixture('distill',input);
     else if (input.count) out = {title:'新故事',characters:['新角色'],bible:'原創人物',chapters:['初遇','回答'],quotas:['日常','交心'],relations:[['漲','漲','持平'],['持平','持平','持平']]};
     else if (input.prior) {out={pass:!reviewFails,reason:'核對骨架'};reviewFails=false;}
     else if (input.number) out = {body:`第 ${input.number} 章正文`+'字'.repeat(500)};
@@ -76,9 +79,11 @@ test('reference → extraction → synthesis → original outline → chapter �
   studio.setWorks(works);
   await studio.analyze(); await assert.rejects(studio.outline(2),/核對未通過/);
   assert.equal(studio.plan,null); await studio.outline(2);
-  assert.match(calls.find(c=>c.count).guidance,/霧.*燈/);
+  assert.deepEqual(calls.find(c=>c.records).records.map(r=>r.work),[1,2]);
+  assert.match(calls.find(c=>c.count).guidance,/語氣.*延後回答/);
+  assert.doesNotMatch(calls.find(c=>c.count).guidance,/霧|燈|refs/);
   assert.equal(calls.find(c=>c.count).anchors.chars.median,1);
-  assert.equal(calls.find(c=>c.count).parts,'REL-01');
+  assert.match(calls.find(c=>c.count).parts,/R1 .*視角/);
   await assert.rejects(studio.next(),/503/);
   assert.equal(studio.chapters.length,0);
   assert.equal(calls.filter(c=>c.number===1).length,1);
@@ -90,6 +95,7 @@ test('reference → extraction → synthesis → original outline → chapter �
   await assert.rejects(studio.next(),/沒有待寫/);
   studio.setWorks(works.slice(0,1)); await studio.analyze();
   assert.equal(studio.plan,null); assert.equal(studio.chapters.length,0);
-  assert.equal(calls.filter(c=>c.batch).length,2);
+  assert.equal(calls.filter(c=>'first' in c).length,2);
+  assert.equal(studio.groups[0].records.length,1);
   assert.doesNotMatch(studio.guide.guidance,/燈/);
 });

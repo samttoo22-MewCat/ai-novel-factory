@@ -1,17 +1,24 @@
-// No filesystem, tools, or client-selected endpoints in the model workflow.
+import { check, styleKeys, descriptionKeys } from './site/extraction.mjs';
+
+const observe = '只分析 units，before/after 僅供理解，跨批延續要承接前後文。輸出 JSON 以指定面向為鍵，每項有證據時填 {"status":"有據","refs":[該段的整數id],"observation":"可回查的形式或轉變","interpretation":"可能作用及限制"}。維持不變也可觀察。未觀察到用 {"status":"未見","reason":"本段範圍及理由"}，缺上下文用 {"status":"未判","reason":"缺口"}。不貼原句、例句或姓名，不推測未證實動機。';
 const instructions = {
-  extract: '依章號及段落位置讀取本批正文並更新同一部作品的累積拆解紀錄 previous。保留先前重要觀察、依據與反例，補充本批發生的事件、價值變化、章末收法、敘事視角、節奏、景物、感情、親密描寫及適用條件。分開記錄文本事實與推測，不逐字引用。未見結局不得推斷全書結局。輸出精簡的累積 JSON：{"techniques":"...","limits":"..."}。',
-  synthesize: '依各部拆解彙整類型、亞類、單本特有，註明哪幾部支持，有哪些反例。只有一部不得宣稱共通。不做市場調查。以姓名與具體情節以外的可遷移做法，建立零件索引，涵蓋人物、關係、世界、節奏、景物、感情、親密描寫，不足則註明。JSON：{"guidance":"類型與亞類規律","parts":"零件索引，各條有獨立代號、條件與限制","limits":"..."}。',
+  segment: '依時間、地點、行動、人物及焦點轉變辨認場景。每行是定位單位，換行、標題、傳輸切批本身都不能證明換場。before/after 只供理解。輸出 {"scenes":[{"end":末行整數id,"boundary":"新場","reason":"起始邊界依據及本場事件概括"}]}。逐場依序完整覆蓋 units，末場 end 等於末行 id。邊界不明填未定。僅 first=false 時首場可填延續。',
+  style: observe + '逐項填寫 '+styleKeys.join('、')+'。分清敘述者、發話者、人物內心與知情範圍。比較事件前後的故事時間與敘述篇幅，語氣和情緒可不同步。注意句法、省略與指稱如何影響行動歸屬，分段如何延遲回應或轉移注意，直述和間接呈現如何切換，注意伏筆及章末資訊留白。段落來源不明時不推斷作者意圖。若缺證據不得套用常識。',
+  describe: observe + '結合 style 獨立核對 '+descriptionKeys.join('、')+'，可共現或全無，勿只按詞頻。有據者另加 details 物件，以下欄位均為字串，無法判定填未知。景物用感知者、環境與感官、景物與事件，區分提到地點與感知環境，觀察氣氛和行動節奏。感情用感受者、對象、成因、內外表現，核對觸發線索及掩飾。親密用發起方、回應、動機依據、關係變化，區分單向與雙向、關係及敘事功能，不從接觸推定雙方意圖。',
+  compare: '只比較 axis 指定面向的 records。先比較同場前後、不同場景及作品。找同境異寫和同寫異用，兩方向各說明觀察或未找到。輸出 {"claims":[{"scope":"情境","support":[紀錄id],"counter":[],"finding":"條件與寫法","sameContext":"同境異寫","sameForm":"同寫異用"}],"limits":"資料限制"}。support 只用有據，counter 放實際反例 id，無則空陣列。scope 限類型、亞類、作者、人物、情境、待驗。類型和亞類需不同作品且至少兩個已知作者。作者須同一已知作者多書。作者未知只保留人物、情境或待驗。無發現可交空 claims。禁止附原句、姓名、書名或數字配方。',
+  distill: '只歸納文學規則，不寫小說、不仿寫。根據候選的條件及反證，逐項保留 id，輸出 {"rules":[{"id":整數,"condition":"適用情境","choice":"可選表達","reason":"選擇原因","effect":"可能作用","exception":"不適用情況","pending":"待驗點"}]}。不擴大適用範圍，不給例句、引語、來源、術語編號、數字、頻率配額或命令。缺乏反證如實說明。',
   outline: '依參考集題材錨 anchors、類型層 guidance、parts 零件及限制建立繁體中文原創小說總綱。不得沿用參考書或 excluded 的人名、書名、人物組合與故事骨架。bible 寫人物世界、主衝突、弧線、收束、所選零件代號與去重核對。chapters 每章一段事件與轉折；quotas 每章一段互動配額，交代該章等級、敘事用途、依據與限制，不硬套次數；relations 每章依序列親密、信任、權力的方向（漲、跌、持平）。三個陣列都必須剛好 count 章。JSON：{"title":"...","characters":["新人物姓名"],"bible":"...","chapters":["..."],"quotas":["..."],"relations":[["漲","持平","跌"]]}。',
   chapter: '依原創總綱、寫法參考、前章正文及已提交的記憶，僅寫指定章的完整正文。章內要發生本章所排事件，延續前文，避免抄寫舊文或以摘要取代場景。輸出 JSON：{"body":"..."}。',
   review: '核對新總綱使用的零件與來源，確認配額有依據、主衝突與事件順序不照搬參考書或前作。逐項比較，若缺少依據或有重複骨架則 pass=false 並給理由。JSON：{"pass":true,"reason":"..."}。',
   memory: '閱讀本章實際正文，與前一版記憶對照。只把已發生的事、人物知情狀態、未解伏筆寫入新的累積記憶，不把計畫當作已發生。按正文判斷本章親密、信任、權力三軸的變化方向，各為漲、跌或持平。輸出 JSON：{"memory":"...","directions":["持平","漲","跌"]}。',
 };
 const shape = {
-  extract: ['batch', 'metrics','previous'], synthesize: ['analyses','anchors'], outline: ['guidance','parts','anchors','limits','excluded','count'],
+  segment:['units','first'], style:['units','scene'], describe:['units','scene','style'],
+  compare:['axis','records'], distill:['axis','candidates'],
+  outline: ['guidance','parts','anchors','limits','excluded','count'],
   review:['plan','sources','parts','prior'],chapter: ['guidance', 'plan', 'number', 'recent', 'memory'], memory: ['body', 'previous'],
 };
-const outputs = { extract: ['techniques', 'limits'], synthesize: ['guidance','parts','limits'], outline: ['title', 'bible'], review:['reason'],chapter: ['body'], memory: ['memory'] };
+const outputs = { outline: ['title', 'bible'], review:['reason'],chapter: ['body'], memory: ['memory'] };
 const string = v => typeof v === 'string' && v.trim().length > 0;
 const count = v => Number.isInteger(v) && v >= 1 && v <= 30;
 const directions=v=>Array.isArray(v)&&v.length===3&&v.every(x=>['漲','跌','持平'].includes(x));
@@ -19,8 +26,20 @@ const directions=v=>Array.isArray(v)&&v.length===3&&v.every(x=>['漲','跌','持
 export function validTask(stage, input) {
   if (!Object.hasOwn(shape, stage) || !input || !shape[stage].every(k => Object.hasOwn(input, k))) return false;
   switch (stage) {
-    case 'extract': return typeof input.batch?.text==='string' && input.batch.text.length>0 && input.batch.end-input.batch.start===input.batch.text.length && !!input.metrics;
-    case 'synthesize': return Array.isArray(input.analyses) && count(input.analyses.length) && input.analyses.every(a => string(a.techniques) && string(a.limits));
+    case 'segment':
+    case 'style':
+    case 'describe':
+      return Array.isArray(input.units) && input.units.length>0 &&
+        input.units.every((u,i)=>Number.isInteger(u?.id) && u.id>0 && (!i || u.id===input.units[i-1].id+1) &&
+          typeof u.text==='string' && u.text.length>0 && u.end-u.start===u.text.length) &&
+        (stage==='segment' ? typeof input.first==='boolean' : Number.isInteger(input.scene)) &&
+        (stage!=='describe' || styleKeys.every(k=>input.style?.[k]?.status));
+    case 'compare':
+    case 'distill': {
+      const rows=stage==='compare'?input.records:input.candidates;
+      return [...styleKeys,...descriptionKeys].includes(input.axis) && Array.isArray(rows) && rows.length>0 &&
+        rows.every(r=>Number.isInteger(r?.id)) && new Set(rows.map(r=>r.id)).size===rows.length;
+    }
     case 'outline': return string(input.guidance) && string(input.parts) && input.anchors?.sections>0 && count(input.count);
     case 'review': return string(input.plan?.bible) && Array.isArray(input.sources) && string(input.parts) && Array.isArray(input.prior);
     case 'chapter': return string(input.guidance) && string(input.plan?.bible) && Array.isArray(input.plan.chapters) && count(input.number) && input.number <= input.plan.chapters.length && Array.isArray(input.recent) && typeof input.memory === 'string';
@@ -48,6 +67,7 @@ export async function generate(stage, input, env, transport = fetch) {
   let data;
   try { data = JSON.parse(raw?.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')); }
   catch { throw Error('模型未回傳可解析的 JSON'); }
+  if (!Object.hasOwn(outputs,stage)) return check(stage,input,data);
   if (!data || !outputs[stage].every(k => string(data[k])) ||
       (stage === 'memory' && !directions(data.directions)) ||
       (stage === 'review' && typeof data.pass!=='boolean') ||

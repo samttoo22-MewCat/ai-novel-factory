@@ -14,6 +14,7 @@
 !/site/library.mjs
 !/site/upload.mjs
 !/site/studio.mjs
+!/site/extraction.mjs
 !/docs/
 /docs/*
 !/docs/original-design.md
@@ -25,3 +26,5 @@
 /tests/*
 !/tests/site.test.mjs
 !/tests/studio.test.mjs
+!/tests/extraction.test.mjs
+!/tests/fixtures.mjs
