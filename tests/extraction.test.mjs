@@ -89,7 +89,7 @@ test('analysis stops at delivery, retries only the failed layer and omits raw te
   const report=studio.research();
   assert.deepEqual(calls.slice(0,7),['segment','style','events','chapterCard','book','describe','describe']);
   assert.equal(report.complete,true);
-  assert.equal(report.groups.length,10);
+  assert.equal(report.groups.length,20);
   assert.equal(report.books[0].windows[0].units[0].start,0);
   assert.doesNotMatch(JSON.stringify(report),/私有段落/);
   assert.equal(studio.plan,null);

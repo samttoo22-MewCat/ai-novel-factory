@@ -14,6 +14,8 @@ const assets = new Map([
   ['/studio.mjs', ['studio.mjs', 'text/javascript']],
   ['/extraction.mjs', ['extraction.mjs', 'text/javascript']],
   ['/corpus.mjs', ['corpus.mjs', 'text/javascript']],
+  ['/materials.mjs', ['materials.mjs', 'text/javascript']],
+  ['/parts.mjs', ['parts.mjs', 'text/javascript']],
   ['/narrative.mjs', ['narrative.mjs', 'text/javascript']],
 ]);
 
@@ -38,7 +40,7 @@ export function createSiteServer({env = process.env, transport = fetch} = {}) {
         if (!validTask(stage, input)) return json(400, { error: '工作階段或輸入格式錯誤。' });
         try { return json(200, await generate(stage, input, env, transport)); }
         catch (e) {
-          const msg = /^(抽取驗證失敗：(segment|events|chapterCard|book|style|describe|compare|distill)|模型端點回應 HTTP \d{3}|模型未回傳可解析的 JSON|模型輸出缺少必要欄位或章數不符)$/.test(e.message) ? e.message : '連線失敗或模型逾時';
+          const msg = /^(抽取驗證失敗：(parts|pairs|points|synthesis|segment|events|chapterCard|book|style|describe|compare|distill)|模型端點回應 HTTP \d{3}|模型未回傳可解析的 JSON|模型輸出缺少必要欄位或章數不符)$/.test(e.message) ? e.message : '連線失敗或模型逾時';
           return json(502, { error: msg });
         }
       } catch { return json(400, { error: '無法讀取請求。' }); }

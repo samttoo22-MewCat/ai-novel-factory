@@ -1,4 +1,6 @@
 import { LIMITS, buildReferenceSet, loadWorks, planImport } from './library.mjs';
+import {dictionaries,lexical} from './materials.mjs';
+import {spec} from './parts.mjs';
 import {readEvidence} from './narrative.mjs';
 import { Studio } from './studio.mjs';
 
@@ -36,6 +38,46 @@ function renderStudio() {
     if(s.meta?.excluded)box.append(node('p',s.meta.excluded));
     else if(s.book) {
       box.append(node('p',s.book.synopsis?.text||'無可判事件'),node('p','結局 · '+(s.book.ending?.text||'未知')));
+      if(s.parts){
+        box.append(node('p','第三層 · '+s.parts.pairs.length+' 組配對，兩次描寫判讀有 '+s.parts.disagreements.length+' 項差異'));
+        for(const [id,items] of Object.entries(s.parts.index)){
+          const d=node('details');
+          d.append(node('summary',id+' '+spec[id].name+' · '+items.length+' 項'));
+          d.ontoggle=()=>{
+            if(!d.open||d.childElementCount>1)return;
+            for(const card of s.parts.cards[id])d.append(node('p',card.pattern+' · '+card.limit));
+            for(const entry of items){
+              const w=s.windows[entry.window-1],item=w.parts[id].items[entry.item-1];
+              const row=node('details');
+              row.append(node('summary',entry.key+' · '+(item.rule?.choice||'材料')),
+                node('pre',JSON.stringify(item,null,2)));
+              row.ontoggle=()=>{if(row.open&&row.childElementCount===2)row.append(node('pre',
+                item.refs.map(ref=>w.units.find(u=>u.id===ref).text).join('\n')));};
+              d.append(row);
+            }
+          };
+          box.append(d);
+        }
+      }
+      for(const pair of s.parts?.pairs||[]){
+        const d=node('details');
+        d.append(node('summary','F44–F45 · '+pair.a+' / '+pair.b+' · '+pair.points.length+' 個觀測位置'));
+        d.ontoggle=()=>{
+          if(!d.open||d.childElementCount>1)return;
+          d.append(node('p',pair.reason+' · '+pair.refs.join('、')));
+          for(const p of pair.points){
+            const row=node('details');
+            const values=[p.intimacy,p.trust,p.power];
+            row.append(node('summary','片段 '+p.window+' · 親密／信任／權力 '+values.map(v=>v?.value??'—').join('／')));
+            for(const v of values)if(v){
+              const w=s.windows[p.window-1];
+              row.append(node('p',v.reason),node('pre',v.refs.map(n=>w.units.find(u=>u.id===n).text).join('\n')));
+            }
+            d.append(row);
+          }
+        };
+        box.append(d);
+      }
       const evidence=node('details');
       evidence.append(node('summary','回查事件與原文'));
       evidence.ontoggle=()=>{
@@ -70,7 +112,8 @@ function renderStudio() {
     return d;
   }));
   get('retry-analysis').disabled = busy || !works.length || studio.analyzed;
-  for(const id of ['layer1','layer2'])get(id).disabled=busy||!works.length||Boolean(plan);
+  get('part-terms').disabled=busy;
+  for(const id of ['layer1','layer2','layer3'])get(id).disabled=busy||!works.length||Boolean(plan);
   get('target-tags').disabled=busy||Boolean(plan);
   get('save-analysis').disabled=busy||!studio.corpus;
   get('writing-intent').disabled=busy||Boolean(plan);
@@ -89,18 +132,30 @@ async function runStudio(action) {
   finally { busy = false; controls(); renderStudio(); }
 }
 
+let terms={};
+function applyTerms(){
+  for(const s of studio.active)if(s.parts)s.parts.lexical=lexical(s,terms);
+}
+get('part-terms').onchange=()=>runStudio(async()=>{
+  const files=[...get('part-terms').files];
+  const loaded=await Promise.all(files.map(async f=>dictionaries(await f.text())));
+  terms=Object.assign({},...loaded);
+  applyTerms();
+  get('studio-status').textContent='詞表已更新 · '+Object.keys(terms).join('、');
+});
 async function analyze(through=5) {
   await studio.analyze(undefined,0);
   await modelStatus();
   if (!ready) { get('studio-status').textContent = '已完成逐部文字統計。設定模型後按「繼續分析」。'; return; }
   await studio.analyze(message => {get('studio-status').textContent = message; renderStudio();},through);
+  if(through>=3&&Object.keys(terms).length)applyTerms();
   if(through<5){get("studio-status").textContent="已完成至第 "+through+" 層，可下載研究紀錄。";return;}
   get('studio-status').textContent = studio.guide ? '五層分析完成。可下載研究紀錄。' : '已完成核對，尚無適合交付的規則。可下載研究紀錄。';
 }
 
 const tags=s=>s.split(/[,，]/).map(t=>t.trim()).filter(Boolean);
 get('target-tags').onchange=changeSources;
-for(const n of [1,2])get('layer'+n).onclick=()=>runStudio(()=>analyze(n));
+for(const n of [1,2,3])get('layer'+n).onclick=()=>runStudio(()=>analyze(n));
 function changeSources() {
   studio.setWorks(works,tags(get('target-tags').value));
   get('studio-status').textContent = '';

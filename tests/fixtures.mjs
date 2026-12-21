@@ -1,3 +1,15 @@
+import {spec} from '../site/parts.mjs';
+
+export function partRow(id,ref){
+  const material=Object.fromEntries(spec[id].fields.map(k=>[k,'觀察']));
+  if(id==='F38')material.模式='概要';
+  if(id==='F42')material.詞彙層級='輕';
+  if(id==='F43')material.依據類別='研究假設';
+  const subjects=id==='F31'?['A']:id==='F32'?['A','B']:[];
+  return {status:'有據',items:[{refs:[ref],subjects,material,rule:{condition:'遲疑',choice:'停頓',reason:'等待',
+    effect:'可能緊張',exception:'時間緊迫',diagnostic:'能否等待',counter:[]}}]};
+}
+
 export function findings(keys, id) {
   const details = {
     景物:{感知者:'敘述者',環境與感官:'光線',景物與事件:'行動暫停'},
@@ -12,6 +24,10 @@ export function findings(keys, id) {
 
 export function fixture(stage,input) {
   switch(stage) {
+    case 'parts': return Object.fromEntries(Object.keys(input.schema).map(id=>[id,{status:'未見',reason:'控制'}]));
+    case 'synthesis': return {cards:input.units.map(u=>({support:[u.id],counter:[],subjects:u.subjects,pattern:'局部轉折',limit:'只見於本段'}))};
+    case 'pairs': return {pairs:[]};
+    case 'points': return {intimacy:null,trust:null,power:null};
     case 'events': return {mentions:[],voices:[],goal:null,action:null,response:null,info:null,expansion:null,
       events:[{actor:null,target:null,kind:'其他',status:'發生',time:null,function:null,summary:'控制',refs:[input.units[0].id]}]};
     case 'chapterCard': return {summary:input.events.length?{text:'摘要',refs:[input.events[0].id]}:null,

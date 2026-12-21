@@ -17,6 +17,8 @@
 !/site/extraction.mjs
 !/site/corpus.mjs
 !/site/narrative.mjs
+!/site/parts.mjs
+!/site/materials.mjs
 !/docs/
 /docs/*
 !/docs/original-design.md
@@ -33,4 +35,7 @@
 !/tests/fixtures.mjs
 !/tests/corpus.test.mjs
 !/tests/narrative.test.mjs
+!/tests/parts.test.mjs
+!/tests/descriptions.test.mjs
+!/tests/relationships.test.mjs
 !/docs/extraction.md

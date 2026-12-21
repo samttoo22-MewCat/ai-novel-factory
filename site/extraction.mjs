@@ -1,3 +1,4 @@
+import {collect,extraAxes,spec} from './parts.mjs';
 import {integrate} from './narrative.mjs';
 import {sentences} from './corpus.mjs';
 const text = value => typeof value === 'string' && value.trim().length > 0;
@@ -169,6 +170,7 @@ export async function analyzeWork(source,call,progress,through=5) {
     progress('三類描寫 '+position);
     w.description=await step(call,'describe',{...input,style:w.style});
   }
+  await collect(source,call,progress);
   const observations=source.windows.flatMap(w=>Object.values({...w.style,...w.description}));
   const count=status=>observations.filter(o=>o.status===status).length;
   source.analysis={techniques:source.windows.at(-1).scene+' 個場景，'+source.windows.length+' 個分析片段，有據 '+count('有據')+' 項',
@@ -185,24 +187,29 @@ export function comparisons(sources) {
     return {source:s,id:s.meta?.id,tags:s.meta?.tags,windows:s.windows,author:authors.get(name) || null};
   });
   const length=Math.max(...books.map(b=>b.windows.length));
-  for (const axis of [...styleKeys,...descriptionKeys]) {
+  for (const axis of [...styleKeys,...descriptionKeys,...extraAxes.map(([,v])=>v.name)]) {
     let records=[], size=0;
     for (let i=0;i<length;i++) for (const [j,book] of books.entries()) {
       const w=book.windows[i];
       if (!w) continue;
-      const item=w.style[axis] ?? w.description[axis];
+      const id=Object.keys(spec).find(k=>spec[k].name===axis);
+      const part=w.parts?.[id];
+      const item=part??w.style[axis]??w.description[axis];
+      if(!item)continue;
+      const safe=part?.items?{status:part.status,items:part.items.map(({material,rule})=>({material,rule:rule&&
+        Object.fromEntries(Object.entries(rule).filter(([k])=>k!=='counter'))}))}:item;
       const section=w.units?.[0].section;
       const row={work:book.id??j+1,tags:book.tags,section,chapter:book.source.sections?.[section-1]?.chapter,
-        events:w.record?.events.map((_,k)=>(i+1)+'.'+(k+1)),author:book.author,scene:w.scene,window:i+1,context:w.reason,...item};
+        events:w.record?.events.map((_,k)=>(i+1)+'.'+(k+1)),author:book.author,scene:w.scene,window:i+1,context:w.reason,...safe};
       const bytes=new TextEncoder().encode(JSON.stringify(row)).length;
       if (records.length && size+bytes>90000) {
-        groups.push({axis,records});
+        if(records.length)groups.push({axis,records});
         records=[];size=0;
       }
       records.push({id:records.length+1,...row});
       size+=bytes;
     }
-    groups.push({axis,records});
+    if(records.length)groups.push({axis,records});
   }
   return groups;
 }

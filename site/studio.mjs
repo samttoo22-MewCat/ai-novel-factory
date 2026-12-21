@@ -32,12 +32,13 @@ export class Studio {
   }
   get analyzed() { return this.groups!==null && this.groups.every(g=>g.done); }
   research() {
-    return {schema:'novel-extraction@2',corpus:this.corpus, complete:this.analyzed,
+    return {schema:'novel-extraction@3',corpus:this.corpus, complete:this.analyzed,
       layers:{first:this.active.length>0&&this.active.every(s=>!!s.windows),
+        third:this.active.length>0&&this.active.every(s=>!!s.parts),
         second:this.active.length>0&&this.active.every(s=>!!s.book)},
-      books:this.sources.map(s=>s.meta?.excluded?{name:s.work.name,meta:s.meta}:({name:s.work.name,meta:s.meta,sections:s.sections,metrics:s.metrics,scan:s.scan,book:s.book,files:s.work.files.map(f=>f.path),
-        cuts:s.cuts,windows:s.windows?.map(({kind,scene,batch,boundary,reason,units,style,description})=>({
-          kind,scene,batch,boundary,reason,style,description,units:units.map(({id,file,line,section,start,end})=>({id,file,line,section,start,end}))
+      books:this.sources.map(s=>s.meta?.excluded?{name:s.work.name,meta:s.meta}:({name:s.work.name,meta:s.meta,sections:s.sections,metrics:s.metrics,scan:s.scan,book:s.book,parts:s.parts,files:s.work.files.map(f=>f.path),
+        cuts:s.cuts,windows:s.windows?.map(({kind,scene,batch,boundary,reason,units,style,description,parts})=>({
+          kind,scene,batch,boundary,reason,style,description,parts,units:units.map(({id,file,line,section,start,end})=>({id,file,line,section,start,end}))
         }))})),groups:this.groups};
   }
   async analyze(progress = () => {},through=5) {

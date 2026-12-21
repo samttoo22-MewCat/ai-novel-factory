@@ -20,7 +20,7 @@ export function isolate(dev,test){
 }
 
 export async function audit(layer,work,saved,review){
-  if(![1,2].includes(layer))throw Error('僅支援第一、二層');
+  if(![1,2,3].includes(layer))throw Error('僅支援第一至三層');
   const s={work,...profile(work)};
   await prepare([s]);
   if(s.meta.sourceHash!==saved.meta.sourceHash||s.meta.hash!==saved.meta.hash||s.metrics.language!==saved.metrics.language||
@@ -42,6 +42,37 @@ export async function audit(layer,work,saved,review){
     return rows;
   }
   s.book=saved.book;
+  if(layer===3){
+    if(!saved.parts)throw Error('缺少第三層');
+    for(const [i,w] of s.windows.entries()){
+      const raw=w.units.map(u=>u.text);
+      for(const [id,row] of Object.entries(saved.windows[i].parts)){
+        await probe(id+' 檢查整窗漏抽與誤判',raw,{window:i+1,status:row.status,items:row.items?.map(x=>x.material)});
+        for(const item of row.items||[]){
+          const read=refs=>refs.map(ref=>w.units.find(u=>u.id===ref).text);
+          const source=read(item.refs);
+          await probe(id+' 材料與人物歸屬',source,{subjects:item.subjects,material:item.material});
+          if(item.rule)await probe(id+' 核對寫法與反例',[...source,...read(item.rule.counter)],item.rule);
+        }
+      }
+    }
+    function original(key){
+      const [id,n,k]=key.split('.');
+      const item=saved.windows[n-1].parts[id].items[k-1];
+      return item.refs.map(ref=>s.windows[n-1].units.find(u=>u.id===ref).text);
+    }
+    for(const [id,cards] of Object.entries(saved.parts.cards))
+      for(const c of cards)await probe(id+' 單書整合與反例',[...c.support,...c.counter].flatMap(original),c);
+    for(const {a,b,refs,reason,points} of saved.parts.pairs){
+      await probe('F44 配對',refs.flatMap(id=>readEvidence(s,id)),{a,b,reason});
+      for(const p of points){
+        const units=s.windows[p.window-1].units;
+        for(const axis of ['intimacy','trust','power'])if(p[axis])
+          await probe('F45 '+axis,p[axis].refs.map(ref=>units.find(u=>u.id===ref).text),{a,b,score:p[axis]});
+      }
+    }
+    return rows;
+  }
   for(const [i,w] of s.windows.entries()){
     for(const axis of styleKeys)await probe('核對寫法及反例',w.units.map(u=>u.text),
       {window:i+1,axis,item:saved.windows[i].style[axis]});
