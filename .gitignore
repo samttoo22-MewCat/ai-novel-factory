@@ -15,6 +15,8 @@
 !/site/upload.mjs
 !/site/studio.mjs
 !/site/extraction.mjs
+!/site/corpus.mjs
+!/site/narrative.mjs
 !/docs/
 /docs/*
 !/docs/original-design.md
@@ -22,9 +24,13 @@
 /tools/*
 !/tools/selection_analysis.py
 !/tools/quota_analysis.py
+!/tools/audit.mjs
 !/tests/
 /tests/*
 !/tests/site.test.mjs
 !/tests/studio.test.mjs
 !/tests/extraction.test.mjs
 !/tests/fixtures.mjs
+!/tests/corpus.test.mjs
+!/tests/narrative.test.mjs
+!/docs/extraction.md

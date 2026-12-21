@@ -1,4 +1,5 @@
 import { LIMITS, buildReferenceSet, loadWorks, planImport } from './library.mjs';
+import {readEvidence} from './narrative.mjs';
 import { Studio } from './studio.mjs';
 
 const get = (id) => document.getElementById(id);
@@ -32,7 +33,23 @@ function renderStudio() {
   const rows = studio.sources.map(s => {
     const box = node('details');
     box.append(node('summary', `${s.work.name} · ${s.metrics.files} 檔 · ${s.metrics.nonemptyLines} 個非空行`));
-    box.append(node('p', s.analysis ? `${s.analysis.techniques}\n限制：${s.analysis.limits}` : '文字已統計，尚未完成模型分析。'));
+    if(s.meta?.excluded)box.append(node('p',s.meta.excluded));
+    else if(s.book) {
+      box.append(node('p',s.book.synopsis?.text||'無可判事件'),node('p','結局 · '+(s.book.ending?.text||'未知')));
+      const evidence=node('details');
+      evidence.append(node('summary','回查事件與原文'));
+      evidence.ontoggle=()=>{
+        if(!evidence.open||evidence.childElementCount>1)return;
+        for(const e of s.book.events){
+          const d=node('details');
+          d.append(node('summary',e.id+' · '+e.status+' · '+e.summary));
+          d.ontoggle=()=>{if(d.open&&d.childElementCount===1)d.append(node('pre',readEvidence(s,e.id).join('\n')));};
+          evidence.append(d);
+        }
+      };
+      box.append(evidence);
+    }else box.append(node('p',s.windows?'第一層已完成':'尚未完成場景切分'));
+    if(s.analysis)box.append(node('p',s.analysis.techniques+' · '+s.analysis.limits));
     return box;
   });
   get('source-analysis').replaceChildren(...rows);
@@ -53,7 +70,9 @@ function renderStudio() {
     return d;
   }));
   get('retry-analysis').disabled = busy || !works.length || studio.analyzed;
-  get('save-analysis').disabled = busy || !studio.sources.some(s=>s.cuts.length);
+  for(const id of ['layer1','layer2'])get(id).disabled=busy||!works.length||Boolean(plan);
+  get('target-tags').disabled=busy||Boolean(plan);
+  get('save-analysis').disabled=busy||!studio.corpus;
   get('make-plan').disabled = busy || !ready || !studio.guide || Boolean(plan);
   get('chapter-count').disabled = busy || Boolean(plan);
   get('next-chapter').disabled = busy || !plan || studio.chapters.length >= plan.chapters.length;
@@ -69,15 +88,20 @@ async function runStudio(action) {
   finally { busy = false; controls(); renderStudio(); }
 }
 
-async function analyze() {
+async function analyze(through=5) {
+  await studio.analyze(undefined,0);
   await modelStatus();
   if (!ready) { get('studio-status').textContent = '已完成逐部文字統計。設定模型後按「繼續分析」。'; return; }
-  await studio.analyze(message => {get('studio-status').textContent = message; renderStudio();});
+  await studio.analyze(message => {get('studio-status').textContent = message; renderStudio();},through);
+  if(through<5){get("studio-status").textContent="已完成至第 "+through+" 層，可下載研究紀錄。";return;}
   get('studio-status').textContent = studio.guide ? '五層分析完成。可下載研究紀錄。' : '已完成核對，尚無適合交付的規則。可下載研究紀錄。';
 }
 
+const tags=s=>s.split(/[,，]/).map(t=>t.trim()).filter(Boolean);
+get('target-tags').onchange=changeSources;
+for(const n of [1,2])get('layer'+n).onclick=()=>runStudio(()=>analyze(n));
 function changeSources() {
-  studio.setWorks(works);
+  studio.setWorks(works,tags(get('target-tags').value));
   get('studio-status').textContent = '';
   renderStudio();
 }
@@ -117,7 +141,7 @@ function node(tag, text, className) {
 }
 
 function controls() {
-  for (const field of list.querySelectorAll('input')) field.disabled=busy || Boolean(studio.plan);
+  for (const field of list.querySelectorAll('input,select')) field.disabled=busy || Boolean(studio.plan);
   for (const button of pickButtons) button.disabled = !supported || busy || works.length >= LIMITS.works;
   exportButton.disabled = busy || !works.length;
   list.setAttribute('aria-busy', String(busy));
@@ -154,6 +178,24 @@ function render() {
     };
     label.append(author);
     details.append(label);
+    for(const [key,name,options] of [
+      ['bookId','書號'],['platform','平台'],['version','版本'],['tags','題材（逗號分隔）'],
+      ['status','狀態',['連載','完結','停更']],['coverage','範圍',['全文','試閱','付費牆','缺章','簡介']],
+      ['wall','付費牆位置'],['expected','預期章數'],['breaks','換行來源',['作者','排版','混合']],
+      ['language','語言',['zh-Hant','zh-Hans','en','ru','ja','ko','bg']]
+    ]){
+      const field=node(options?'select':'input'),caption=node('label',name);
+      if(options)for(const v of ['',...options])field.add(new Option(v||'未指定',v));
+      if(key==='expected'){field.type='number';field.min='1';}
+      field.value=work[key]||'';
+      field.name=key;
+      field.onchange=()=>{
+        work[key]=key==='tags'?tags(field.value):key==='expected'?Number(field.value):field.value.trim();
+        changeSources();
+      };
+      caption.append(field);
+      details.append(caption);
+    }
     const files = node('ul', '', 'chapter-list');
     for (const file of work.files) {
       const li = node('li');
@@ -181,7 +223,6 @@ function render() {
       render();
       get('library-title').focus();
       note(`已移除「${work.name}」。`);
-      if (works.length) void runStudio(analyze);
     });
     row.append(title, remove, details);
     list.append(row);
@@ -215,7 +256,6 @@ picker.addEventListener('change', async () => {
     note(`已加入 ${added.length} 部作品。${ignored ? `略過 ${ignored} 個隱藏檔、不支援的檔案或母資料夾根目錄檔案。` : ''}`);
     render();
     get('library-title').focus();
-    try { await analyze(); } catch(e) { get('studio-status').textContent = `分析未完成：${e.message}。可按「繼續分析」。`; }
   } catch (error) {
     note(error.message, true);
   } finally {

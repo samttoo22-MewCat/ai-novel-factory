@@ -56,7 +56,8 @@ test('reference → extraction → synthesis → original outline → chapter �
     const input = JSON.parse(raw);
     calls.push(input);
     let out;
-    if ('first' in input) out=fixture('segment',input);
+    if(input.task)out=fixture(input.task,input);
+    else if ('first' in input) out=fixture('segment',input);
     else if (input.units) out=fixture(input.style?'describe':'style',input);
     else if (input.records) out=fixture('compare',input);
     else if (input.candidates) out=fixture('distill',input);

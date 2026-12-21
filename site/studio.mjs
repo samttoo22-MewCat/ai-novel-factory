@@ -1,55 +1,13 @@
 import { analyzeWork, comparisons, summarize } from './extraction.mjs';
 
-// A transport batch limit, never a limit on how much source text is read.
-const BATCH = 8000;
-// Unambiguous one-character conversions from the original zh-Hant SAFE_MAP.
-const simplified='赵学习让话进远运连别欢难轻亲选爷单据杀乔备岁闻杂证孙齐齿龙龟忧肤浅艳萧澜隶嫔辫钗阁见记设边头严显说还们权观认识护听讲读论变点热纸线组织众种钟适释丽梦检验应爱车门开关时现过这个来强轨恶实';
-const traditional='趙學習讓話進遠運連別歡難輕親選爺單據殺喬備歲聞雜證孫齊齒龍龜憂膚淺艷蕭瀾隸嬪辮釵閣見記設邊頭嚴顯說還們權觀認識護聽講讀論變點熱紙線組織眾種鐘適釋麗夢檢驗應愛車門開關時現過這個來強軌惡實';
-const safeMap=new Map([...simplified].map((ch,i)=>[ch,traditional[i]]));
-function finalizeText(text) {
-  return [...text].map(c=>safeMap.get(c)??c).join('');
-}
-function chapterMetrics(text) {
-  const lines = text.split(/\r?\n/);
-  const nonblank = lines.filter(x => x.trim());
-  const chars = [...text.replace(/\s/gu,'')].length;
-  const sentences = text.split(/[。！？；…]+/u).filter(x => x.trim()).length;
-  const quotes = text.match(/「[^」]*」|“[^”]*”|"[^"\n]*"/gu) || [];
-  // Original BG-modern scanner's indicative zh lexicon; not a semantic classification.
-  const lex=['乳','胸','呻吟','呻','裸','高潮','濕','舔','咬','喘','蜜','私密','挺','硬','撫','摸','吻','舌','腿','腰','臀','潮','液','顫','慾','欲火','胴','湿','颤','抚'];
-  const explicitDensity=1000*lex.reduce((n,w)=>n+text.split(w).length-1,0)/Math.max(1,chars);
-  return { chars, nonemptyLines:nonblank.length, blankRatio:1-nonblank.length/lines.length,
-    explicitDensity,sentenceLength:chars/Math.max(1,sentences), dialogueRatio:quotes.reduce((n,q)=>n+[...q.slice(1,-1).replace(/\s/gu,'')].length,0)/Math.max(1,chars) };
-}
-export function profile(work) {
-  const sections = [], batches = [];
-  let length = 0, lines = 0;
-  for (const [i,file] of work.files.entries()) {
-    const text = file.text;
-    length += text.length;
-    const boundaries = [0,...Array.from(text.matchAll(/^# .+/gm), m => m.index).filter(Boolean),text.length];
-    for (let k=1;k<boundaries.length;k++) {
-      const begin=boundaries[k-1], end=boundaries[k];
-      const metrics=chapterMetrics(text.slice(begin,end));
-      lines+=metrics.nonemptyLines;
-      const section=sections.length+1;
-      sections.push(metrics);
-      for (let start=begin;start<end;) {
-        let stop=Math.min(start+BATCH,end);
-        if(stop<end && /[\uD800-\uDBFF]/.test(text[stop-1])) stop--;
-        batches.push({file:i+1,section,start,end:stop,text:text.slice(start,stop)});
-        start=stop;
-      }
-    }
-  }
-  return { metrics:{files:work.files.length,textUnits:length,nonemptyLines:lines}, sections,batches };
-}
+import {profile, chapterMetrics, finalizeText, prepare} from './corpus.mjs';
+export {profile};
 
 export function anchors(sources) {
   const rows=sources.flatMap(s=>s.sections);
   const result={works:sources.length,sections:rows.length,byWork:sources.map((s,i)=>{
     const hot=s.sections.map((r,n)=>r.explicitDensity>=8?n+1:0).filter(Boolean);
-    return {work:i+1,sections:s.sections.length,hotFraction:hot.length/s.sections.length,
+    return {work:s.meta?.id??i+1,sections:s.sections.length,hotFraction:hot.length/s.sections.length,
       firstHotPosition:hot.length?hot[0]/s.sections.length:null};
   })};
   for(const key of ['chars','sentenceLength','dialogueRatio','blankRatio','explicitDensity']) {
@@ -60,27 +18,40 @@ export function anchors(sources) {
 }
 export class Studio {
   constructor(call) { this.call = call; this.priorNames=new Set(); this.priorPlans=[]; this.reset(); }
-  reset() { this.sources = []; this.groups=null; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
-  setWorks(works) {
+  reset() { this.corpus=null; this.active=[]; this.sources = []; this.groups=null; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
+  setWorks(works,target=[]) {
+    this.target=target;
     const cache = new Map(this.sources.map(s => [s.work, s]));
     this.reset();
-    this.sources = works.map(work => cache.get(work) || {work, ...profile(work), cuts:[], analysis:null});
+    this.sources = works.map(work => {
+      const key=JSON.stringify([work.language,work.coverage,work.status,work.wall,work.expected]);
+      const old=cache.get(work);
+      if(old?.key===key)return old;
+      return {work,key,...profile(work),cuts:[],analysis:null};
+    });
   }
   get analyzed() { return this.groups!==null && this.groups.every(g=>g.done); }
   research() {
-    return {schema:'novel-extraction@1', complete:this.analyzed,
-      books:this.sources.map(s=>({name:s.work.name,files:s.work.files.map(f=>f.path),
-        cuts:s.cuts,windows:s.windows?.map(({scene,batch,boundary,reason,units,style,description})=>({
-          scene,batch,boundary,reason,style,description,units:units.map(({id,file,section,start,end})=>({id,file,section,start,end}))
+    return {schema:'novel-extraction@2',corpus:this.corpus, complete:this.analyzed,
+      layers:{first:this.active.length>0&&this.active.every(s=>!!s.windows),
+        second:this.active.length>0&&this.active.every(s=>!!s.book)},
+      books:this.sources.map(s=>s.meta?.excluded?{name:s.work.name,meta:s.meta}:({name:s.work.name,meta:s.meta,sections:s.sections,metrics:s.metrics,scan:s.scan,book:s.book,files:s.work.files.map(f=>f.path),
+        cuts:s.cuts,windows:s.windows?.map(({kind,scene,batch,boundary,reason,units,style,description})=>({
+          kind,scene,batch,boundary,reason,style,description,units:units.map(({id,file,line,section,start,end})=>({id,file,line,section,start,end}))
         }))})),groups:this.groups};
   }
-  async analyze(progress = () => {}) {
+  async analyze(progress = () => {},through=5) {
     if (!this.sources.length) throw Error('請先加入作品。');
-    for (const [i,s] of this.sources.entries()) {
-      if (!s.analysis) await analyzeWork(s,this.call,msg=>progress('第 '+(i+1)+'/'+this.sources.length+' 部 · '+msg));
+    this.corpus??=await prepare(this.sources,this.target);
+    this.active=this.sources.filter(s=>!s.meta.excluded);
+    if(!through)return;
+    if(!this.active.length)throw Error('沒有題材符合的作品');
+    for (const [i,s] of this.active.entries()) {
+      if (!s.analysis) await analyzeWork(s,this.call,msg=>progress('第 '+(i+1)+'/'+this.active.length+' 部 · '+msg),through);
     }
-    this.reference ??= anchors(this.sources);
-    this.groups ??= comparisons(this.sources);
+    if(through<4)return;
+    this.reference ??= anchors(this.active);
+    this.groups ??= comparisons(this.active);
     this.guide ??= await summarize(this.groups,this.call,progress);
   }
   async outline(count) {
@@ -91,7 +62,7 @@ export class Studio {
        [plan.title,...plan.characters].some(n=>excluded.includes(n) || this.sources.some(s=>s.work.files.some(f=>f.text.includes(n))))) {
       throw Error('書名或角色名與參考作品／本輪前作重複；請重新產生總綱。');
     }
-    const sources=this.sources.map(s=>({...s.analysis,events:s.windows.map(w=>w.reason)}));
+    const sources=this.active.map(s=>({...s.analysis,events:s.windows.map(w=>w.reason)}));
     const review=await this.call('review',{plan,sources,parts:this.guide.parts,prior:this.priorPlans});
     if(!review.pass)throw Error(`總綱核對未通過：${review.reason}`);
     this.plan=plan;

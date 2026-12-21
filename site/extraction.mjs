@@ -1,3 +1,5 @@
+import {integrate} from './narrative.mjs';
+import {sentences} from './corpus.mjs';
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const list = a => Array.isArray(a) && a.length > 0;
 const unique = a => new Set(a).size === a.length;
@@ -22,10 +24,13 @@ const head = s => (s || '').slice(0,500).replace(/[\uD800-\uDBFF]$/,'');
 // IDs are local to a transport batch. Offsets refer to the original UTF-16 file.
 export function segmentInput(source, index) {
   const b = source.batches[index], units = [];
-  let start = b.start;
-  for (const line of b.text.match(/[^\n]*\n|[^\n]+$/g) || []) {
-    units.push({id:units.length+1, file:b.file, section:b.section, start, end:start+line.length, text:line});
-    start += line.length;
+  let start=b.start, line=b.line;
+  for(const part of b.text.match(/[^\r\n]*(?:\r\n?|\n)|[^\r\n]+$/g)||[]){
+    for(const text of sentences(part,b.language)){
+      units.push({id:units.length+1,file:b.file,section:b.section,line,start,end:start+text.length,text});
+      start+=text.length;
+    }
+    line++;
   }
   return {units, first:index===0, before:tail(source.batches[index-1]?.text),
     after:head(source.batches[index+1]?.text)};
@@ -40,7 +45,8 @@ export function sceneWindows(source, cuts) {
     let begin = 0;
     for (const row of check('segment',input,cut).scenes) {
       if (row.boundary !== '延續') scene++;
-      windows.push({scene, batch:i+1, boundary:row.boundary, reason:row.reason,
+      else requireField(windows.at(-1)?.kind===row.kind,'segment');
+      windows.push({scene,kind:row.kind, batch:i+1, boundary:row.boundary, reason:row.reason,
         units:input.units.slice(begin,row.end)});
       begin = row.end;
     }
@@ -59,11 +65,12 @@ export function check(stage, input, result) {
     let previous = 0;
     const scenes = result.scenes.map(row=>{
       verify(row);
-      const {end,boundary,reason}=row;
+      const {end,boundary,reason,kind}=row;
+      verify(['場景','非場景','未定'].includes(kind));
       verify(Number.isInteger(end) && end>previous && text(reason));
       verify(['新場','未定'].includes(boundary) || (boundary==='延續' && !previous && !input.first));
       previous=end;
-      return {end,boundary,reason};
+      return {end,boundary,reason,kind};
     });
     verify(previous === input.units.at(-1).id);
     return {scenes};
@@ -102,7 +109,8 @@ export function check(stage, input, result) {
       verify(counter.every(id=>byId.has(id) && byId.get(id).status!=='未判'));
       const works=new Set(support.map(id=>byId.get(id).work));
       const authors=new Set(support.map(id=>byId.get(id).author).filter(text));
-      if (scope==='類型'||scope==='亞類') verify(works.size>=2 && authors.size>=2);
+      if (scope==='類型'||scope==='亞類') verify(works.size>=2 && authors.size>=2 &&
+        byId.get(support[0]).tags?.some(t=>support.every(id=>byId.get(id).tags.includes(t))));
       if (scope==='作者') verify(works.size>=2 && authors.size===1 && support.every(id=>text(byId.get(id).author)));
       return {scope,support,counter,finding,sameContext,sameForm};
     });
@@ -129,22 +137,35 @@ async function step(call, stage, input) {
   return check(stage,input,await call(stage,input));
 }
 
-export async function analyzeWork(source,call,progress) {
+export async function analyzeWork(source,call,progress,through=5) {
   const {cuts,batches} = source;
   while(cuts.length<batches.length) {
     progress('場景 '+(cuts.length+1)+'/'+batches.length);
-    cuts.push(await step(call,'segment',segmentInput(source,cuts.length)));
+    const input=segmentInput(source,cuts.length);
+    input.previousKind=cuts.at(-1)?.scenes.at(-1).kind;
+    const cut=await step(call,'segment',input);
+    if(cut.scenes[0].boundary==='延續')requireField(input.previousKind===cut.scenes[0].kind,'segment');
+    cuts.push(cut);
   }
   source.windows ??= sceneWindows(source,cuts);
+  if(through===1)return;
   for (const [i,w] of source.windows.entries()) {
     if (w.description) continue;
     const {scene,units,before,after,boundary,reason}=w;
-    const input={scene,units,before,after,boundary,reason};
+    const input={scene,units,before,after,boundary,reason,kind:w.kind};
     const position=(i+1)+'/'+source.windows.length;
     if (!w.style) {
       progress('文學寫法 '+position);
       w.style=await step(call,'style',input);
     }
+  }
+  await integrate(source,call,progress);
+  if(through===2)return;
+  for(const [i,w] of source.windows.entries()){
+    if(w.description)continue;
+    const {scene,units,before,after,boundary,reason,kind}=w;
+    const input={scene,units,before,after,boundary,reason,kind};
+    const position=(i+1)+'/'+source.windows.length;
     progress('三類描寫 '+position);
     w.description=await step(call,'describe',{...input,style:w.style});
   }
@@ -161,7 +182,7 @@ export function comparisons(sources) {
   const books=sources.map(s=>{
     const name=s.work.author?.trim();
     if (name && !authors.has(name)) authors.set(name,'A'+(authors.size+1));
-    return {windows:s.windows,author:authors.get(name) || null};
+    return {source:s,id:s.meta?.id,tags:s.meta?.tags,windows:s.windows,author:authors.get(name) || null};
   });
   const length=Math.max(...books.map(b=>b.windows.length));
   for (const axis of [...styleKeys,...descriptionKeys]) {
@@ -170,7 +191,9 @@ export function comparisons(sources) {
       const w=book.windows[i];
       if (!w) continue;
       const item=w.style[axis] ?? w.description[axis];
-      const row={work:j+1,author:book.author,scene:w.scene,window:i+1,context:w.reason,...item};
+      const section=w.units?.[0].section;
+      const row={work:book.id??j+1,tags:book.tags,section,chapter:book.source.sections?.[section-1]?.chapter,
+        events:w.record?.events.map((_,k)=>(i+1)+'.'+(k+1)),author:book.author,scene:w.scene,window:i+1,context:w.reason,...item};
       const bytes=new TextEncoder().encode(JSON.stringify(row)).length;
       if (records.length && size+bytes>90000) {
         groups.push({axis,records});

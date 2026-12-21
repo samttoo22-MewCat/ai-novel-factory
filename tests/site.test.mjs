@@ -25,7 +25,7 @@ test('網站載入流程與靜態資源，不提供工作區檔案', async (t) =
     assert.ok(legacyHtml.includes(`id="${id}"`));
   }
   assert.equal((await fetch(`${base}/app.js`)).status, 200);
-  for (const module of ['upload.mjs', 'library.mjs','studio.mjs','extraction.mjs']) {
+  for (const module of ['upload.mjs', 'library.mjs','studio.mjs','extraction.mjs','corpus.mjs','narrative.mjs']) {
     const res = await fetch(`${base}/${module}`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /javascript/);

@@ -12,7 +12,14 @@ export function findings(keys, id) {
 
 export function fixture(stage,input) {
   switch(stage) {
-    case 'segment': return {scenes:[{end:input.units.at(-1).id,boundary:input.first?'新場':'延續',reason:'事件延續'}]};
+    case 'events': return {mentions:[],voices:[],goal:null,action:null,response:null,info:null,expansion:null,
+      events:[{actor:null,target:null,kind:'其他',status:'發生',time:null,function:null,summary:'控制',refs:[input.units[0].id]}]};
+    case 'chapterCard': return {summary:input.events.length?{text:'摘要',refs:[input.events[0].id]}:null,
+      axes:Object.fromEntries(['處境','關係','認知','情緒'].map(k=>[k,{status:'未判',reason:'無資料'}])),
+      narrator:null,emotions:[],turn:null,payoff:null,reversal:null,drag:null,hook:null};
+    case 'book': return {synopsis:input.events.length?{text:'控制',refs:input.events.map(e=>e.id)}:null,
+      theme:null,values:null,motif:null,world:null,ending:null,arcs:[],relationships:[],exceptions:[],hypotheses:[],growth:[],links:[]};
+    case 'segment': return {scenes:[{kind:'場景',end:input.units.at(-1).id,boundary:input.first?'新場':'延續',reason:'事件延續'}]};
     case 'style': return findings(['視角','速度','語氣','句型','段落','敘述距離','資訊控制'],input.units[0].id);
     case 'describe': return findings(['景物','感情','親密'],input.units[0].id);
     case 'compare': return {limits:'僅供控制測試',claims:[{scope:'情境',support:input.records.map(r=>r.id),counter:[],

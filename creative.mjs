@@ -1,11 +1,13 @@
+import {narrativePrompts,checkNarrative} from './site/narrative.mjs';
 import { check, styleKeys, descriptionKeys } from './site/extraction.mjs';
 
 const observe = '只分析 units，before/after 僅供理解，跨批延續要承接前後文。輸出 JSON 以指定面向為鍵，每項有證據時填 {"status":"有據","refs":[該段的整數id],"observation":"可回查的形式或轉變","interpretation":"可能作用及限制"}。維持不變也可觀察。未觀察到用 {"status":"未見","reason":"本段範圍及理由"}，缺上下文用 {"status":"未判","reason":"缺口"}。不貼原句、例句或姓名，不推測未證實動機。';
 const instructions = {
-  segment: '依時間、地點、行動、人物及焦點轉變辨認場景。每行是定位單位，換行、標題、傳輸切批本身都不能證明換場。before/after 只供理解。輸出 {"scenes":[{"end":末行整數id,"boundary":"新場","reason":"起始邊界依據及本場事件概括"}]}。逐場依序完整覆蓋 units，末場 end 等於末行 id。邊界不明填未定。僅 first=false 時首場可填延續。',
+  ...narrativePrompts,
+  segment: '依時間、地點、行動、人物及焦點轉變辨認場景。每句或斷行片段是定位單位，kind 必填場景、非場景或未定，延續須同類，換行、標題、傳輸切批本身都不能證明換場。before/after 只供理解。輸出 {"scenes":[{"kind":"場景","end":末單位整數id,"boundary":"新場","reason":"起始邊界依據及本場事件概括"}]}。逐場依序完整覆蓋 units，末場 end 等於末單位 id。邊界不明填未定。僅 first=false 時首場可填延續。',
   style: observe + '逐項填寫 '+styleKeys.join('、')+'。分清敘述者、發話者、人物內心與知情範圍。比較事件前後的故事時間與敘述篇幅，語氣和情緒可不同步。注意句法、省略與指稱如何影響行動歸屬，分段如何延遲回應或轉移注意，直述和間接呈現如何切換，注意伏筆及章末資訊留白。段落來源不明時不推斷作者意圖。若缺證據不得套用常識。',
   describe: observe + '結合 style 獨立核對 '+descriptionKeys.join('、')+'，可共現或全無，勿只按詞頻。有據者另加 details 物件，以下欄位均為字串，無法判定填未知。景物用感知者、環境與感官、景物與事件，區分提到地點與感知環境，觀察氣氛和行動節奏。感情用感受者、對象、成因、內外表現，核對觸發線索及掩飾。親密用發起方、回應、動機依據、關係變化，區分單向與雙向、關係及敘事功能，不從接觸推定雙方意圖。',
-  compare: '只比較 axis 指定面向的 records。先比較同場前後、不同場景及作品。找同境異寫和同寫異用，兩方向各說明觀察或未找到。輸出 {"claims":[{"scope":"情境","support":[紀錄id],"counter":[],"finding":"條件與寫法","sameContext":"同境異寫","sameForm":"同寫異用"}],"limits":"資料限制"}。support 只用有據，counter 放實際反例 id，無則空陣列。scope 限類型、亞類、作者、人物、情境、待驗。類型和亞類需不同作品且至少兩個已知作者。作者須同一已知作者多書。作者未知只保留人物、情境或待驗。無發現可交空 claims。禁止附原句、姓名、書名或數字配方。',
+  compare: '只比較 axis 指定面向的 records。先比較同場前後、不同場景及作品。找同境異寫和同寫異用，兩方向各說明觀察或未找到。輸出 {"claims":[{"scope":"情境","support":[紀錄id],"counter":[],"finding":"條件與寫法","sameContext":"同境異寫","sameForm":"同寫異用"}],"limits":"資料限制"}。support 只用有據，counter 放實際反例 id，無則空陣列。scope 限類型、亞類、作者、人物、情境、待驗。類型和亞類需不同作品且至少兩個已知作者，所有支持紀錄須共享題材 tags。作者須同一已知作者多書。作者未知只保留人物、情境或待驗。無發現可交空 claims。禁止附原句、姓名、書名或數字配方。',
   distill: '只歸納文學規則，不寫小說、不仿寫。根據候選的條件及反證，逐項保留 id，輸出 {"rules":[{"id":整數,"condition":"適用情境","choice":"可選表達","reason":"選擇原因","effect":"可能作用","exception":"不適用情況","pending":"待驗點"}]}。不擴大適用範圍，不給例句、引語、來源、術語編號、數字、頻率配額或命令。缺乏反證如實說明。',
   outline: '依參考集題材錨 anchors、類型層 guidance、parts 零件及限制建立繁體中文原創小說總綱。不得沿用參考書或 excluded 的人名、書名、人物組合與故事骨架。bible 寫人物世界、主衝突、弧線、收束、所選零件代號與去重核對。chapters 每章一段事件與轉折；quotas 每章一段互動配額，交代該章等級、敘事用途、依據與限制，不硬套次數；relations 每章依序列親密、信任、權力的方向（漲、跌、持平）。三個陣列都必須剛好 count 章。JSON：{"title":"...","characters":["新人物姓名"],"bible":"...","chapters":["..."],"quotas":["..."],"relations":[["漲","持平","跌"]]}。',
   chapter: '依原創總綱、寫法參考、前章正文及已提交的記憶，僅寫指定章的完整正文。章內要發生本章所排事件，延續前文，避免抄寫舊文或以摘要取代場景。輸出 JSON：{"body":"..."}。',
@@ -24,6 +26,9 @@ const count = v => Number.isInteger(v) && v >= 1 && v <= 30;
 const directions=v=>Array.isArray(v)&&v.length===3&&v.every(x=>['漲','跌','持平'].includes(x));
 
 export function validTask(stage, input) {
+  if(Object.hasOwn(narrativePrompts,stage))return input?.task===stage&&Array.isArray(input.people)&&
+    (stage==='events'?Array.isArray(input.units)&&input.units.length>0&&input.units.every(u=>typeof u?.text==='string'&&Number.isInteger(u.id)):
+      Array.isArray(input.events)&&(stage!=='book'||Array.isArray(input.cards)&&typeof input.complete==='boolean'));
   if (!Object.hasOwn(shape, stage) || !input || !shape[stage].every(k => Object.hasOwn(input, k))) return false;
   switch (stage) {
     case 'segment':
@@ -67,6 +72,7 @@ export async function generate(stage, input, env, transport = fetch) {
   let data;
   try { data = JSON.parse(raw?.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')); }
   catch { throw Error('模型未回傳可解析的 JSON'); }
+  if(Object.hasOwn(narrativePrompts,stage))return checkNarrative(stage,input,data);
   if (!Object.hasOwn(outputs,stage)) return check(stage,input,data);
   if (!data || !outputs[stage].every(k => string(data[k])) ||
       (stage === 'memory' && !directions(data.directions)) ||

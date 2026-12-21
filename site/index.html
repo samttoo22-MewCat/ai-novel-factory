@@ -20,8 +20,8 @@
     <section class="reference-hero" aria-labelledby="title">
       <p class="eyebrow">REFERENCE LIBRARY / 01</p>
       <h1 id="title">從參考作品，寫出新小說</h1>
-      <p class="lead">一個資料夾就是一部作品，最多 30 部。加入作品後自動分析寫法，再依分析建立總綱、逐章創作。</p>
-      <p class="privacy-note">設定模型後，匯入作品的全部文字會依序分批送到該端點拆解。生成時也會傳送分析、總綱與新稿。分頁不會自動存檔。</p>
+      <p class="lead">一個資料夾就是一部作品，最多 30 部。加入後展開檔案清單填寫書目，選擇要分析到哪一層。</p>
+      <p class="privacy-note">設定模型並按下分析後，入選作品的全部文字會依序分批送到該端點拆解。生成時也會傳送分析、總綱與新稿。分頁不會自動存檔。</p>
     </section>
 
     <section class="reference-section" aria-labelledby="add-title">
@@ -64,8 +64,11 @@
       <p id="studio-status" role="status" aria-live="polite"></p>
       <div id="source-analysis"></div>
       <p id="shared-guidance" class="preview" hidden></p>
+      <label>參考題材（逗號分隔，無交集時放寬為任一命中）<input id="target-tags"></label>
+      <button id="layer1" type="button" class="button secondary" disabled>只做第一層</button>
+      <button id="layer2" type="button" class="button secondary" disabled>做到第二層</button>
       <button id="retry-analysis" type="button" class="button secondary" disabled>繼續分析</button>
-      <button id="save-analysis" type="button" class="button secondary" disabled>下載五層研究紀錄</button>
+      <button id="save-analysis" type="button" class="button secondary" disabled>下載研究紀錄</button>
       <p class="muted">研究紀錄含作品名稱、檔名、位置和模型分析，請私下保存。</p>
     </section>
     <section class="reference-section" aria-labelledby="novel-title">

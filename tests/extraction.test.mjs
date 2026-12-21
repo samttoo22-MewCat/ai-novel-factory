@@ -5,11 +5,12 @@ import { segmentInput, check, sceneWindows, styleKeys, descriptionKeys } from '.
 import { findings, fixture } from './fixtures.mjs';
 
 const windowInput = {units:[{id:3,text:'觀察段'}]};
-const sample = {axis:'語氣', records:[1,2,3].map(id=>({id,work:id,author:id===3?'乙':'甲',status:'有據'}))};
+const sample = {axis:'語氣', records:[1,2,3].map(id=>({id,work:id,tags:["甲"],author:id===3?'乙':'甲',status:'有據'}))};
 const candidate = {scope:'類型',support:[1,3],counter:[2],finding:'話語轉折',sameContext:'相似情境有不同回應',sameForm:'未找到'};
 test('L4 scopes claims by work and author and checks both directions of counterevidence',()=>{
   const compare = changes=>check('compare',sample,{claims:[{...candidate,...changes}],limits:'範圍有限'});
   assert.equal(compare({}).claims[0].scope,'類型');
+  assert.throws(()=>check('compare',{records:sample.records.map(r=>({...r,tags:[]}))},{claims:[candidate],limits:'限制'}));
   for (const changes of [{support:[1]},{support:[1,2],counter:[]},{counter:[4]},{counter:[3]},{sameForm:''},{scope:'作者'}])
     assert.throws(()=>compare(changes));
   assert.equal(compare({scope:'作者',support:[1,2],counter:[]}).claims[0].scope,'作者');
@@ -59,7 +60,7 @@ test('L1 preserves offsets, Unicode, continuation and rejects incomplete partiti
       assert.ok(u.text.isWellFormed());
     }
     const end = input.units.at(-1).id;
-    const scene = {end, boundary:i?'延續':'新場', reason:'同一行動'};
+    const scene = {kind:'場景',end, boundary:i?'延續':'新場', reason:'同一行動'};
     const result = {scenes:[scene]};
     assert.throws(()=>check('segment',input,{scenes:[{...scene,end:end+1}]}));
     assert.throws(()=>check('segment',input,{scenes:[scene,scene]}));
@@ -86,7 +87,7 @@ test('analysis stops at delivery, retries only the failed layer and omits raw te
   assert.equal(studio.research().complete,false);
   await studio.analyze();
   const report=studio.research();
-  assert.deepEqual(calls.slice(0,4),['segment','style','describe','describe']);
+  assert.deepEqual(calls.slice(0,7),['segment','style','events','chapterCard','book','describe','describe']);
   assert.equal(report.complete,true);
   assert.equal(report.groups.length,10);
   assert.equal(report.books[0].windows[0].units[0].start,0);
@@ -113,7 +114,8 @@ test('L4 unknown authors cannot imply genre and L5 withholds personal or inconcl
 
 test('L1 uncertain scene boundaries remain distinct and L3 all absent can abstain',async()=>{
   const studio=new Studio(async(stage,input)=>{
-    if(stage==='segment')return {scenes:[{end:1,boundary:'新場',reason:'開始'},{end:2,boundary:'未定',reason:'時間不明'}]};
+    if(stage==='segment')return {scenes:[{kind:'場景',end:1,boundary:'新場',reason:'開始'},{kind:'場景',end:2,boundary:'未定',reason:'時間不明'}]};
+    if(input.task)return fixture(stage,input);
     assert.ok(['style','describe'].includes(stage));
     return Object.fromEntries((stage==='style'?styleKeys:descriptionKeys).map(k=>[k,{status:'未見',reason:'未觀察到'}]));
   });
