@@ -18,7 +18,7 @@ export function anchors(sources) {
 }
 export class Studio {
   constructor(call) { this.call = call; this.priorNames=new Set(); this.priorPlans=[]; this.reset(); }
-  reset() { this.corpus=null; this.active=[]; this.sources = []; this.groups=null; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
+  reset() { this.intent=''; this.corpus=null; this.active=[]; this.sources = []; this.groups=null; this.reference=null; this.guide = null; this.plan = null; this.chapters = []; this.pending = null; this.correction=''; this.rewrites=0; }
   setWorks(works,target=[]) {
     this.target=target;
     const cache = new Map(this.sources.map(s => [s.work, s]));
@@ -54,17 +54,20 @@ export class Studio {
     this.groups ??= comparisons(this.active);
     this.guide ??= await summarize(this.groups,this.call,progress);
   }
-  async outline(count) {
-    if (!this.guide || this.plan || !Number.isInteger(count) || count < 1 || count > 30) throw Error('請先完成參考分析，並選擇 1–30 章。');
+  async outline(count,intent='') {
+    intent=intent.trim();
+    if ((!intent&&!this.guide) || this.plan || !Number.isInteger(count) || count < 1 || count > 30) throw Error('請先填寫創作需求或完成參考分析，並選擇 1–30 章。');
     const excluded=[...this.priorNames,...this.sources.map(s=>s.work.name).filter(Boolean)];
-    const plan=await this.call('outline',{guidance:this.guide.guidance,limits:this.guide.limits,parts:this.guide.parts,anchors:this.reference,excluded,count});
+    const {guidance='',parts='',limits=''}=this.guide||{};
+    const plan=await this.call('outline',{intent,guidance,limits,parts,excluded,count});
     if(new Set([plan.title,...plan.characters]).size!==1+plan.characters.length ||
        [plan.title,...plan.characters].some(n=>excluded.includes(n) || this.sources.some(s=>s.work.files.some(f=>f.text.includes(n))))) {
       throw Error('書名或角色名與參考作品／本輪前作重複；請重新產生總綱。');
     }
     const sources=this.active.map(s=>({...s.analysis,events:s.windows.map(w=>w.reason)}));
-    const review=await this.call('review',{plan,sources,parts:this.guide.parts,prior:this.priorPlans});
+    const review=await this.call('review',{intent,plan,sources,parts,prior:this.priorPlans});
     if(!review.pass)throw Error(`總綱核對未通過：${review.reason}`);
+    this.intent=intent;
     this.plan=plan;
     this.priorPlans.push({title:plan.title,bible:plan.bible});
     for(const n of [plan.title,...plan.characters])this.priorNames.add(n);
@@ -73,9 +76,9 @@ export class Studio {
     const number = this.chapters.length + 1;
     if (!this.plan || number > this.plan.chapters.length) throw Error('目前沒有待寫章節。');
     const previous = this.chapters.at(-1)?.memory || '';
-    this.pending ??= await this.call('chapter', { guidance:this.guide.guidance, plan:this.plan, number, recent:this.chapters.slice(-5).map(c => c.body), memory:previous, correction:this.correction });
+    this.pending ??= await this.call('chapter', { intent:this.intent, guidance:this.guide?.guidance||'', parts:this.guide?.parts||'', plan:this.plan, number, recent:this.chapters.slice(-5).map(c => c.body), memory:previous, correction:this.correction });
     this.pending.body=finalizeText(this.pending.body);
-    if([...this.pending.body.trim()].length<500) { this.pending=null; this.correction='正文不足 500 字，請依本章事件重新寫作。'; throw Error('正文不足 500 字，本章未提交。'); }
+    if(!this.intent && [...this.pending.body.trim()].length<500) { this.pending=null; this.correction='正文不足 500 字，請依本章事件重新寫作。'; throw Error('正文不足 500 字，本章未提交。'); }
     const {memory,directions} = await this.call('memory', { body:this.pending.body, previous });
     const expected=this.plan.relations[number-1];
     if(expected.some((v,i)=>v!=='持平' && directions[i]!=='持平' && v!==directions[i])) {
@@ -86,7 +89,7 @@ export class Studio {
       throw Error('重寫後關係方向仍與總綱衝突，本章未提交。');
     }
     const metric=chapterMetrics(this.pending.body), reference=this.reference;
-    const deviations=Object.keys(metric).filter(k=>reference[k] && (metric[k]<reference[k].min || metric[k]>reference[k].max));
+    const deviations=Object.keys(metric).filter(k=>reference?.[k] && (metric[k]<reference[k].min || metric[k]>reference[k].max));
     this.chapters.push({ number, title:this.plan.chapters[number-1], body:this.pending.body, memory:finalizeText(memory),directions,deviations });
     this.pending = null;
     this.rewrites=0;

@@ -72,8 +72,11 @@
       <p class="muted">研究紀錄含作品名稱、檔名、位置和模型分析，請私下保存。</p>
     </section>
     <section class="reference-section" aria-labelledby="novel-title">
-      <h2 id="novel-title">4. 依參考分析創作新小說</h2>
-      <p>先產生新角色、世界與分章總綱，再逐章寫作。每章都會根據正文更新記憶，供下一章使用。</p>
+      <h2 id="novel-title">4. 依你的需求創作</h2>
+      <p>可直接填寫需求，或搭配上方的參考分析。寫法可自由組合，統計數字僅供參考。</p>
+      <label for="writing-intent">創作需求</label>
+      <textarea id="writing-intent" rows="4" style="display:block;width:100%;box-sizing:border-box;font:inherit" placeholder="題材、視角、語氣、篇幅、想採用的零件編號或希望避開的內容"></textarea>
+      <p class="muted">按下產生總綱後，需求會送至設定的模型端點，沿用至本篇結束。</p>
       <label>本篇章數 <input id="chapter-count" type="number" min="1" max="30" step="1" value="3"></label>
       <button type="button" id="make-plan" class="button" disabled>產生原創總綱</button>
       <div id="novel-plan"></div>

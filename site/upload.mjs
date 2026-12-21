@@ -55,12 +55,12 @@ function renderStudio() {
   get('source-analysis').replaceChildren(...rows);
   const guide = get('shared-guidance');
   guide.hidden = !studio.guide;
-  guide.textContent = studio.guide ? `${studio.guide.guidance}\n零件索引：${studio.guide.parts}\n限制：${studio.guide.limits}\n配額依據：${studio.reference.works} 部、${studio.reference.sections} 個章節單位；章長中位 ${studio.reference.chars.median} 字，對話佔比中位 ${(100*studio.reference.dialogueRatio.median).toFixed(1)}%。` : '';
+  guide.textContent = studio.guide ? `${studio.guide.guidance}\n零件索引：${studio.guide.parts}\n限制：${studio.guide.limits}\n參考統計：${studio.reference.works} 部、${studio.reference.sections} 個章節單位；章長中位 ${studio.reference.chars.median} 字，對話佔比中位 ${(100*studio.reference.dialogueRatio.median).toFixed(1)}%。` : '';
   const plan = studio.plan;
   get('novel-plan').replaceChildren();
   if (plan) {
     const ol = node('ol');
-    for (const [i,beat] of plan.chapters.entries()) ol.append(node('li',`${beat}｜配額：${plan.quotas[i]}｜親密／信任／權力：${plan.relations[i].join('／')}`));
+    for (const [i,beat] of plan.chapters.entries()) ol.append(node('li',`${beat}｜親密／信任／權力：${plan.relations[i].join('／')}`));
     get('novel-plan').append(node('h3',plan.title),node('p',plan.bible),ol);
   }
   get('new-chapters').replaceChildren(...studio.chapters.map(c => {
@@ -73,7 +73,8 @@ function renderStudio() {
   for(const id of ['layer1','layer2'])get(id).disabled=busy||!works.length||Boolean(plan);
   get('target-tags').disabled=busy||Boolean(plan);
   get('save-analysis').disabled=busy||!studio.corpus;
-  get('make-plan').disabled = busy || !ready || !studio.guide || Boolean(plan);
+  get('writing-intent').disabled=busy||Boolean(plan);
+  updatePlanButton();
   get('chapter-count').disabled = busy || Boolean(plan);
   get('next-chapter').disabled = busy || !plan || studio.chapters.length >= plan.chapters.length;
   get('save-novel').disabled = !studio.chapters.length;
@@ -112,9 +113,13 @@ get('save-analysis').onclick = () => {
   a.href=href; a.download='novel-extraction.json'; a.click();
   setTimeout(()=>URL.revokeObjectURL(href),1000);
 };
+function updatePlanButton(){
+  get('make-plan').disabled=busy||!ready||Boolean(studio.plan)||(!studio.guide&&!get('writing-intent').value.trim());
+}
+get('writing-intent').oninput=updatePlanButton;
 get('make-plan').onclick = () => runStudio(async () => {
-  get('studio-status').textContent = '正在根據分析建立總綱…';
-  await studio.outline(get('chapter-count').valueAsNumber);
+  get('studio-status').textContent = '正在建立總綱…';
+  await studio.outline(get('chapter-count').valueAsNumber,get('writing-intent').value);
   get('studio-status').textContent = '總綱完成，可以開始第一章。';
 });
 get('next-chapter').onclick = () => runStudio(async () => {
